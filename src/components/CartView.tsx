@@ -6,7 +6,7 @@ import { subjectById } from "@/lib/catalog";
 import type { CartLine, CartQuote } from "@/lib/cart-shared";
 import { formatINR } from "@/lib/site";
 import { CASHFREE_JS, Spinner, loadScript, warmUp } from "./BuyButton";
-import { removeFromCart, useCart } from "./cart-store";
+import { addToCart, removeFromCart, useCart } from "./cart-store";
 import { CouponBox, useCoupon } from "./Coupon";
 import { Icon } from "./Icon";
 import { SubjectCover } from "./SubjectCover";
@@ -31,6 +31,20 @@ export function CartView() {
   const [phone, setPhone] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+
+  // Links from reminder emails: /cart?add=s:<subject>,p:<paper>:<subject> puts those items back in the cart.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const add = url.searchParams.get("add");
+    if (!add) return;
+    for (const part of add.split(",").slice(0, 60)) {
+      const [k, id, subj] = part.split(":");
+      if (k === "s" && subjectById(id ?? "")) addToCart({ kind: "subject", id: id!, subjectId: id! });
+      else if (k === "p" && /^[0-9a-f-]{36}$/i.test(id ?? "") && subjectById(subj ?? "")) addToCart({ kind: "paper", id: id!, subjectId: subj! });
+    }
+    url.searchParams.delete("add");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, []);
 
   const items = useMemo(() => cart.map(({ kind, id }) => ({ kind, id })), [cart]);
   const request = JSON.stringify({ items, coupon: coupon?.code ?? null });

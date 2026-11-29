@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminSetRow, AdminSubjectPrice } from "@/components/AdminControls";
 import { CouponManager, type CouponRow } from "@/components/AdminCoupons";
+import { UnfinishedCheckouts } from "@/components/AdminUnfinished";
 import { AccessManager, AdminManager, BulkPricing, type PriceRow } from "@/components/AdminTools";
 import { couponStatus, summary as couponSummary, type Coupon } from "@/lib/coupons";
 import { isOwner, listAllUsers, ownerEmails } from "@/lib/admin";
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 const TABS = [
   { key: "dashboard", label: "Dashboard" },
   { key: "payments", label: "Payments" },
+  { key: "unfinished", label: "Unfinished checkouts" },
   { key: "customers", label: "Customers" },
   { key: "prices", label: "Prices (bulk)" },
   { key: "coupons", label: "Coupons" },
@@ -64,6 +66,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <div className="mt-8">
         {tab === "dashboard" && <Dashboard admin={admin} />}
         {tab === "payments" && <Payments admin={admin} status={params.status} />}
+        {tab === "unfinished" && <UnfinishedCheckouts admin={admin} />}
         {tab === "customers" && <Customers admin={admin} />}
         {tab === "prices" && <Prices admin={admin} />}
         {tab === "coupons" && <Coupons admin={admin} />}
