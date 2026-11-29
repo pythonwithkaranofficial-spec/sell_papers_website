@@ -1,7 +1,8 @@
 // Site-wide settings. Change the brand name, contact details and default prices here
 // (prices can also be changed per set / per subject from the admin panel once Supabase is connected).
 export const site = {
-  name: process.env.NEXT_PUBLIC_SITE_NAME || "BoardPrep Papers",
+  // Brand name everywhere (header, tab titles, Google, emails). Fixed here on purpose so no setting can change it.
+  name: "CBSE Board Practise Papers",
   tagline: "CBSE 2026-27 practice papers, built on the official pattern",
   description:
     "Premium CBSE Class 10 and Class 12 practice papers for session 2026-27 — 30 sets per subject, each following the official CBSE Sample Question Paper pattern, with complete answer keys and marking schemes.",
