@@ -1,4 +1,6 @@
 import "server-only";
+import { after } from "next/server";
+import { sendOrderConfirmation } from "./email";
 import { createAdminClient } from "./supabase/server";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
@@ -46,11 +48,17 @@ export async function fulfilOrder(gatewayOrderId: string, paymentId: string) {
   if (!orders.length) return { ok: false as const, reason: "order not found" };
 
   const unpaid = orders.filter((o) => o.status !== "paid").map((o) => o.id);
+  let newlyPaid: string[] = [];
   if (unpaid.length) {
-    await admin
+    // Only rows that are still unpaid get updated, so if the page, the webhook and the checker confirm the same
+    // payment at the same moment, exactly one of them "wins" — and only that one sends the confirmation email.
+    const { data: changed } = await admin
       .from("orders")
       .update({ status: "paid", razorpay_payment_id: paymentId, paid_at: new Date().toISOString() })
-      .in("id", unpaid);
+      .in("id", unpaid)
+      .neq("status", "paid")
+      .select("id");
+    newlyPaid = (changed ?? []).map((r) => r.id as string);
   }
   for (const order of orders) {
     const grant = {
@@ -61,6 +69,14 @@ export async function fulfilOrder(gatewayOrderId: string, paymentId: string) {
     };
     const { error } = await admin.from("purchases").insert(grant);
     if (error && error.code !== "23505") return { ok: false as const, reason: error.message }; // 23505 = already granted
+  }
+  if (newlyPaid.length) {
+    const send = () => sendOrderConfirmation(newlyPaid, gatewayOrderId, paymentId).catch(() => {});
+    try {
+      after(send); // after the response, so the buyer isn't kept waiting
+    } catch {
+      await send(); // outside a request (e.g. a script)
+    }
   }
   return { ok: true as const, order: orders[0], orders };
 }
