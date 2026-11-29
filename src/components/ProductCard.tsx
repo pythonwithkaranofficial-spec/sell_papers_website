@@ -1,19 +1,19 @@
 import Link from "next/link";
 import { streamColor, type Subject } from "@/lib/catalog";
 import type { SubjectSummary } from "@/lib/data";
-import { formatINR, SETS_PER_SUBJECT } from "@/lib/site";
+import { BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT } from "@/lib/site";
 import { Icon } from "./Icon";
 import { SubjectCover } from "./SubjectCover";
 
-export function bundleSaving(setPricePaise: number, bundlePricePaise: number) {
-  const full = setPricePaise * SETS_PER_SUBJECT;
-  return full > bundlePricePaise ? Math.round((1 - bundlePricePaise / full) * 100) : 0;
+/** % saved against the struck-through regular bundle price (0 when it is not higher). */
+export function bundleSaving(bundlePricePaise: number) {
+  return BUNDLE_COMPARE_PAISE > bundlePricePaise ? Math.round((1 - bundlePricePaise / BUNDLE_COMPARE_PAISE) * 100) : 0;
 }
 
 /** Store tile for one subject (links to its product page). */
 export function ProductCard({ subject, summary }: { subject: Subject; summary: SubjectSummary }) {
   const color = streamColor(subject.stream);
-  const save = bundleSaving(summary.setPricePaise, summary.bundlePricePaise);
+  const save = bundleSaving(summary.bundlePricePaise);
   const hindi = subject.language === "hi" ? "font-[family-name:var(--font-hindi)]" : "";
   return (
     <Link
@@ -44,7 +44,10 @@ export function ProductCard({ subject, summary }: { subject: Subject; summary: S
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-line pt-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">All {SETS_PER_SUBJECT} sets</p>
-            <p className="font-display text-2xl font-semibold">{formatINR(summary.bundlePricePaise)}</p>
+            <p className="flex items-baseline gap-2">
+              <span className="font-display text-2xl font-semibold">{formatINR(summary.bundlePricePaise)}</span>
+              {save > 0 && <span className="text-sm text-muted line-through">{formatINR(BUNDLE_COMPARE_PAISE)}</span>}
+            </p>
             <p className="text-xs text-muted">or {formatINR(summary.setPricePaise)} per set</p>
           </div>
           <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white transition group-hover:bg-gold">

@@ -16,9 +16,15 @@ export const site = {
 
 /** Default prices in paise (₹1 = 100 paise). Used for placeholders and when seeding the database. */
 export const defaultPrices = {
-  setPaise: 4900, // one set (question paper Word + PDF with answer key)
-  subjectBundlePaise: 99900, // all 30 sets of one subject
+  setPaise: 2900, // one set (question paper Word + PDF with answer key)
+  subjectBundlePaise: 79900, // all 30 sets of one subject
 };
+
+/**
+ * "Regular" bundle price shown struck through next to the real bundle price (e.g. ~~₹1,599~~ ₹799).
+ * Only shown when it is higher than the actual bundle price. Change it here.
+ */
+export const BUNDLE_COMPARE_PAISE = 159900;
 
 export const SETS_PER_SUBJECT = 30;
 

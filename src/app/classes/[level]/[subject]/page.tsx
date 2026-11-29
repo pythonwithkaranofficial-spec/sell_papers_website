@@ -10,7 +10,7 @@ import { SubjectCover } from "@/components/SubjectCover";
 import { Faq, PaymentMethods, SectionTitle } from "@/components/Trust";
 import { FILE_KINDS, SUBJECTS, classRoman, findSubject, subjectsFor } from "@/lib/catalog";
 import { getCatalogSummary, getSubjectDetail, type SetInfo } from "@/lib/data";
-import { formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
+import { BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
 import { getUser } from "@/lib/supabase/server";
 
 export function generateStaticParams() {
@@ -38,8 +38,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
   const path = `/classes/${level}/${slug}`;
   const hindi = subject.language === "hi" ? "font-[family-name:var(--font-hindi)]" : "";
   const setPrice = Math.min(...detail.sets.map((s) => s.pricePaise));
-  const separately = detail.sets.reduce((n, s) => n + s.pricePaise, 0);
-  const save = bundleSaving(setPrice, detail.bundlePricePaise);
+  const save = bundleSaving(detail.bundlePricePaise);
   const related = subjectsFor(subject.classLevel)
     .filter((s) => s.id !== subject.id)
     .sort((a, b) => Number(b.stream === subject.stream) - Number(a.stream === subject.stream))
@@ -147,7 +146,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
               </div>
               <p className="mt-3 flex items-baseline gap-2">
                 <span className="font-display text-4xl font-semibold">{formatINR(detail.bundlePricePaise)}</span>
-                {separately > detail.bundlePricePaise && <span className="text-base text-muted line-through">{formatINR(separately)}</span>}
+                {save > 0 && <span className="text-lg text-muted line-through">{formatINR(BUNDLE_COMPARE_PAISE)}</span>}
               </p>
               <p className="mt-1 text-xs text-muted">Inclusive of all taxes · one-time payment</p>
               <Availability ready={available} />

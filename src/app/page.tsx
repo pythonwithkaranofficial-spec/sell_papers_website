@@ -6,7 +6,7 @@ import { SubjectCover } from "@/components/SubjectCover";
 import { Faq, PaymentMethods, SectionTitle, TrustBar } from "@/components/Trust";
 import { CLASSES, PRODUCT_LINES, SUBJECTS, subjectById, subjectsFor } from "@/lib/catalog";
 import { getCatalogSummary } from "@/lib/data";
-import { formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
+import { BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
 
 // Rebuilt at most once a minute and served from the cache in between, so it opens instantly.
 export const revalidate = 60;
@@ -83,7 +83,7 @@ export default async function Home() {
   const totalAvailable = Object.values(summary).reduce((n, s) => n + s.available, 0);
   const setFrom = Math.min(...Object.values(summary).map((s) => s.setPricePaise));
   const bundleFrom = Math.min(...Object.values(summary).map((s) => s.bundlePricePaise));
-  const save = bundleSaving(setFrom, bundleFrom);
+  const save = bundleSaving(bundleFrom);
 
   // Subjects with the most sets ready first; catalogue order breaks ties.
   const featured = [...SUBJECTS]
@@ -397,7 +397,7 @@ export default async function Home() {
             <p className="mt-2 flex items-baseline gap-2">
               <span className="text-sm text-muted">from</span>
               <span className="font-display text-5xl font-semibold">{formatINR(bundleFrom)}</span>
-              {save > 0 && <span className="text-lg text-muted line-through">{formatINR(setFrom * SETS_PER_SUBJECT)}</span>}
+              {save > 0 && <span className="text-lg text-muted line-through">{formatINR(BUNDLE_COMPARE_PAISE)}</span>}
             </p>
             <p className="mt-2 text-sm text-muted">
               Complete preparation for one subject — about {formatINR(Math.round(bundleFrom / SETS_PER_SUBJECT / 100) * 100)} per paper.
