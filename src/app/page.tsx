@@ -6,7 +6,7 @@ import { SubjectCover } from "@/components/SubjectCover";
 import { Faq, PaymentMethods, SectionTitle, TrustBar } from "@/components/Trust";
 import { CLASSES, PRODUCT_LINES, SUBJECTS, subjectById, subjectsFor } from "@/lib/catalog";
 import { getCatalogSummary } from "@/lib/data";
-import { BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
+import { SET_COMPARE_PAISE, BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
 
 // Rebuilt at most once a minute and served from the cache in between, so it opens instantly.
 export const revalidate = 60;
@@ -378,6 +378,7 @@ export default async function Home() {
             <p className="mt-2 flex items-baseline gap-2">
               <span className="text-sm text-muted">from</span>
               <span className="font-display text-5xl font-semibold">{formatINR(setFrom)}</span>
+              {setFrom < SET_COMPARE_PAISE && <span className="text-lg text-muted line-through">{formatINR(SET_COMPARE_PAISE)}</span>}
             </p>
             <p className="mt-2 text-sm text-muted">One full practice paper — perfect for a mock test this weekend.</p>
             <ul className="mt-6 flex-1 space-y-2.5 text-sm">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { streamColor, type Subject } from "@/lib/catalog";
 import type { SubjectSummary } from "@/lib/data";
-import { BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT } from "@/lib/site";
+import { SET_COMPARE_PAISE, BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT } from "@/lib/site";
 import { Icon } from "./Icon";
 import { SubjectCover } from "./SubjectCover";
 
@@ -48,7 +48,11 @@ export function ProductCard({ subject, summary }: { subject: Subject; summary: S
               <span className="font-display text-2xl font-semibold">{formatINR(summary.bundlePricePaise)}</span>
               {save > 0 && <span className="text-sm text-muted line-through">{formatINR(BUNDLE_COMPARE_PAISE)}</span>}
             </p>
-            <p className="text-xs text-muted">or {formatINR(summary.setPricePaise)} per set</p>
+            <p className="text-xs text-muted">
+              or{" "}
+              {summary.setPricePaise < SET_COMPARE_PAISE && <span className="line-through">{formatINR(SET_COMPARE_PAISE)}</span>}{" "}
+              <span className="font-semibold text-ink">{formatINR(summary.setPricePaise)}</span> per set
+            </p>
           </div>
           <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white transition group-hover:bg-gold">
             <Icon name="arrowRight" className="h-4.5 w-4.5" />

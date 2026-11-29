@@ -26,6 +26,9 @@ export const defaultPrices = {
  */
 export const BUNDLE_COMPARE_PAISE = 159900;
 
+/** "Regular" single-set price shown struck through next to the real set price (e.g. ~~₹69~~ ₹29). */
+export const SET_COMPARE_PAISE = 6900;
+
 export const SETS_PER_SUBJECT = 30;
 
 export function formatINR(paise: number) {

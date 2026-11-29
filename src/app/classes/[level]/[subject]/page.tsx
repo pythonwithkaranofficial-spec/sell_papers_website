@@ -10,7 +10,7 @@ import { SubjectCover } from "@/components/SubjectCover";
 import { Faq, PaymentMethods, SectionTitle } from "@/components/Trust";
 import { FILE_KINDS, SUBJECTS, classRoman, findSubject, subjectsFor } from "@/lib/catalog";
 import { getCatalogSummary, getSubjectDetail, type SetInfo } from "@/lib/data";
-import { BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
+import { SET_COMPARE_PAISE, BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
 import { getUser } from "@/lib/supabase/server";
 
 export function generateStaticParams() {
@@ -183,7 +183,9 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
                 )}
               </div>
               <Link href="#sets" className="mt-3 block text-center text-sm font-semibold text-ink-soft hover:text-gold">
-                Or buy single sets from {formatINR(setPrice)} ↓
+                Or buy single sets from{" "}
+                {setPrice < SET_COMPARE_PAISE && <span className="font-normal text-muted line-through">{formatINR(SET_COMPARE_PAISE)}</span>}{" "}
+                {formatINR(setPrice)} ↓
               </Link>
               <div className="mt-5 space-y-2 border-t border-line pt-4 text-xs text-muted">
                 <p className="flex items-center gap-2">
@@ -301,7 +303,10 @@ function SetCard({ set, signedIn, returnTo }: { set: SetInfo; signedIn: boolean;
         {set.owned ? (
           <span className="chip bg-teal-soft text-teal">Owned</span>
         ) : set.published ? (
-          <span className="font-display text-xl font-semibold">{formatINR(set.pricePaise)}</span>
+          <span className="whitespace-nowrap">
+            {set.pricePaise < SET_COMPARE_PAISE && <span className="mr-1.5 text-sm font-normal text-muted line-through">{formatINR(SET_COMPARE_PAISE)}</span>}
+            <span className="font-display text-xl font-semibold">{formatINR(set.pricePaise)}</span>
+          </span>
         ) : (
           <span className="chip bg-paper-deep text-muted">Coming soon</span>
         )}
