@@ -1,0 +1,24 @@
+# Payment safety net: every 15 minutes, asks the website to re-check unpaid orders with Cashfree
+# (unlocks any order that was paid but whose webhook never arrived).
+# Needs the repository secret CRON_SECRET (Settings -> Secrets and variables -> Actions),
+# with the same value as CRON_SECRET in Vercel. Free for public repositories.
+name: Payment check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Re-check unpaid orders
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET is not set in this repository's Actions secrets"; exit 1; fi
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 10             -X POST -H "Authorization: Bearer $CRON_SECRET"             https://buycbsepapers.vercel.app/api/cron/payments

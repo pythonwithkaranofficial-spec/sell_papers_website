@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { SubjectCover } from "@/components/SubjectCover";
 import { FILE_KINDS } from "@/lib/catalog";
 import { getLibrary } from "@/lib/data";
+import { reconcilePayments } from "@/lib/reconcile";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getUser, isAdmin } from "@/lib/supabase/server";
 
@@ -15,6 +16,9 @@ export default async function AccountPage() {
   if (!isSupabaseConfigured) redirect("/login");
   const user = await getUser();
   if (!user) redirect("/login?next=/account");
+  // Backup for the payment webhook: if any of this buyer's unpaid orders was actually paid, unlock it now.
+  // Never blocks the page for more than 4 seconds.
+  await Promise.race([reconcilePayments({ userId: user.id, minAgeMinutes: 0, limit: 5 }).catch(() => null), new Promise((r) => setTimeout(r, 4000))]);
   const [{ items, bundles }, admin] = await Promise.all([getLibrary(user.id), isAdmin(user)]);
 
   return (
