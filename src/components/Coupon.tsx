@@ -67,6 +67,7 @@ export function CouponProvider({ initialCode, children }: { initialCode?: string
   useEffect(() => {
     let saved = initialCode || "";
     try {
+      saved ||= new URL(window.location.href).searchParams.get("coupon") || ""; // share links: /classes/10/science?coupon=CODE
       saved ||= sessionStorage.getItem(STORE) || "";
     } catch {}
     if (!saved) return;

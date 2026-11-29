@@ -39,3 +39,10 @@ export function formatINR(paise: number) {
     maximumFractionDigits: paise % 100 === 0 ? 0 : 2,
   }).format(paise / 100);
 }
+
+/** WhatsApp chat link to the support number (Indian 10-digit numbers get the 91 country code), with a first message. */
+export function whatsappLink(text = `Hi! I have a question about ${site.name}.`) {
+  const digits = site.supportPhone.replace(/\D/g, "");
+  const number = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}

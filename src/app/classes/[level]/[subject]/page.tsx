@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BuyButton } from "@/components/BuyButton";
-import { AddToCartButton } from "@/components/CartButtons";
 import { CouponBox, CouponProvider } from "@/components/Coupon";
+import { OwnershipProvider } from "@/components/Ownership";
+import { BundleActions, OwnedSetsLink, SetCard } from "@/components/SubjectActions";
 import { FavouriteButton } from "@/components/FavouriteButton";
 import { FileBadge } from "@/components/FileBadge";
 import { Icon, type IconName } from "@/components/Icon";
@@ -12,9 +12,12 @@ import { Availability, ProductCard, bundleSaving } from "@/components/ProductCar
 import { SubjectCover } from "@/components/SubjectCover";
 import { Faq, PaymentMethods, SectionTitle } from "@/components/Trust";
 import { FILE_KINDS, SUBJECTS, classRoman, findSubject, subjectsFor } from "@/lib/catalog";
-import { getCatalogSummary, getSubjectDetail, type SetInfo } from "@/lib/data";
+import { getCatalogSummary, getSubjectDetail } from "@/lib/data";
 import { SET_COMPARE_PAISE, BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
-import { getUser } from "@/lib/supabase/server";
+
+// Pre-built and refreshed every minute (and straight after admin changes), so subject pages open instantly.
+// What the visitor owns is loaded in the browser (OwnershipProvider), not here.
+export const revalidate = 60;
 
 export function generateStaticParams() {
   return SUBJECTS.map((s) => ({ level: s.classLevel, subject: s.slug }));
@@ -30,21 +33,12 @@ export async function generateMetadata({ params }: { params: Promise<{ level: st
   };
 }
 
-export default async function SubjectPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ level: string; subject: string }>;
-  searchParams: Promise<{ coupon?: string }>;
-}) {
+export default async function SubjectPage({ params }: { params: Promise<{ level: string; subject: string }> }) {
   const { level, subject: slug } = await params;
-  const { coupon: couponFromLink } = await searchParams;
   const subject = findSubject(level, slug);
   if (!subject) notFound();
-  const user = await getUser();
-  const [detail, summary] = await Promise.all([getSubjectDetail(subject, user?.id ?? null), getCatalogSummary()]);
+  const [detail, summary] = await Promise.all([getSubjectDetail(subject, null), getCatalogSummary()]);
   const available = detail.sets.filter((s) => s.published).length;
-  const ownedCount = detail.sets.filter((s) => s.owned).length;
   const path = `/classes/${level}/${slug}`;
   const hindi = subject.language === "hi" ? "font-[family-name:var(--font-hindi)]" : "";
   const setPrice = Math.min(...detail.sets.map((s) => s.pricePaise));
@@ -93,7 +87,8 @@ export default async function SubjectPage({
   };
 
   return (
-    <CouponProvider initialCode={couponFromLink}>
+    <CouponProvider>
+      <OwnershipProvider subjectId={subject.id}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd).replace(/</g, "\\u003c") }}
@@ -155,7 +150,7 @@ export default async function SubjectPage({
             <aside className="card p-6 lg:sticky lg:top-24">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold">Complete subject bundle</p>
-                {save > 0 && !detail.ownsBundle && <span className="chip bg-gold-soft text-gold">Save {save}%</span>}
+                {save > 0 && <span className="chip bg-gold-soft text-gold">Save {save}%</span>}
               </div>
               <p className="mt-3 flex items-baseline gap-2">
                 <span className="font-display text-4xl font-semibold">{formatINR(detail.bundlePricePaise)}</span>
@@ -176,30 +171,19 @@ export default async function SubjectPage({
                 ))}
               </ul>
               <div className="mt-5">
-                {detail.ownsBundle ? (
-                  <Link href="/account" className="btn btn-outline w-full">
-                    <Icon name="checkCircle" className="h-4 w-4 text-teal" /> You own this bundle — My papers
-                  </Link>
-                ) : detail.live && detail.bundleOnSale && available > 0 ? (
-                  <BuyButton
-                    type="subject"
+                {detail.live && available > 0 ? (
+                  <BundleActions
                     subjectId={subject.id}
-                    label={`Buy all ${SETS_PER_SUBJECT} sets · ${formatINR(detail.bundlePricePaise)}`}
-                    className="btn btn-gold btn-lg w-full"
-                    signedIn={!!user}
+                    classLevel={subject.classLevel}
+                    priceLabel={`Buy all ${SETS_PER_SUBJECT} sets · ${formatINR(detail.bundlePricePaise)}`}
+                    bundlePricePaise={detail.bundlePricePaise}
+                    onSale={detail.bundleOnSale}
                     returnTo={path}
-                    pricing={{ kind: "subject", subjectId: subject.id, classLevel: subject.classLevel, basePaise: detail.bundlePricePaise }}
                   />
                 ) : (
                   <button className="btn btn-outline w-full" disabled>
                     Bundle available soon
                   </button>
-                )}
-                {!detail.ownsBundle && detail.live && detail.bundleOnSale && available > 0 && (
-                  <AddToCartButton item={{ kind: "subject", id: subject.id, subjectId: subject.id }} className="btn btn-outline mt-2 w-full" />
-                )}
-                {!detail.ownsBundle && detail.live && available > 0 && (
-                  <CouponBox className="mt-3" />
                 )}
               </div>
               <Link href="#sets" className="mt-3 block text-center text-sm font-semibold text-ink-soft hover:text-gold">
@@ -247,15 +231,11 @@ export default async function SubjectPage({
             text="Each set includes the question paper (Word) and the question paper with its answer key (PDF). Digital product — all sales are final, so please check the set number before you pay."
           />
           <CouponBox />
-          {ownedCount > 0 && (
-            <Link href="/account" className="btn btn-outline">
-              <Icon name="download" className="h-4 w-4" /> You own {ownedCount} {ownedCount === 1 ? "set" : "sets"}
-            </Link>
-          )}
+          <OwnedSetsLink paperIds={detail.sets.flatMap((s) => (s.paperId ? [s.paperId] : []))} />
         </div>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {detail.sets.map((set) => (
-            <SetCard key={set.setNo} set={set} signedIn={!!user} returnTo={path} subjectId={subject.id} classLevel={subject.classLevel} />
+            <SetCard key={set.setNo} set={set} returnTo={path} subjectId={subject.id} classLevel={subject.classLevel} />
           ))}
         </div>
       </section>
@@ -313,98 +293,8 @@ export default async function SubjectPage({
           ))}
         </div>
       </section>
+      </OwnershipProvider>
     </CouponProvider>
   );
 }
 
-function SetCard({
-  set,
-  signedIn,
-  returnTo,
-  subjectId,
-  classLevel,
-}: {
-  set: SetInfo;
-  signedIn: boolean;
-  returnTo: string;
-  subjectId: string;
-  classLevel: string;
-}) {
-  const kinds = FILE_KINDS.filter((k) => !("optional" in k) || set.files.includes(k.kind));
-  return (
-    <article
-      className={`card flex flex-col p-5 ${set.owned ? "ring-2 ring-teal/40" : ""} ${!set.published && !set.owned ? "!bg-white/70" : ""}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span
-            className={`font-display grid h-11 w-11 place-items-center rounded-xl text-lg font-semibold ${
-              set.owned ? "bg-teal-soft text-teal" : set.published ? "bg-ink text-white" : "bg-paper-deep text-muted"
-            }`}
-          >
-            {set.setNo}
-          </span>
-          <div>
-            <h3 className="font-semibold">{set.title}</h3>
-            <p className="text-xs text-muted">Full-length practice paper</p>
-          </div>
-        </div>
-        {set.owned ? (
-          <span className="chip bg-teal-soft text-teal">Owned</span>
-        ) : set.published ? (
-          <span className="whitespace-nowrap">
-            {set.pricePaise < SET_COMPARE_PAISE && <span className="mr-1.5 text-sm font-normal text-muted line-through">{formatINR(SET_COMPARE_PAISE)}</span>}
-            <span className="font-display text-xl font-semibold">{formatINR(set.pricePaise)}</span>
-          </span>
-        ) : (
-          <span className="chip bg-paper-deep text-muted">Coming soon</span>
-        )}
-      </div>
-      <ul className="mt-4 flex-1 space-y-2">
-        {kinds.map((k) => {
-          const has = set.files.includes(k.kind);
-          return (
-            <li key={k.kind} className="flex items-center gap-3">
-              <FileBadge kind={k.kind} small />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{k.label}</p>
-                <p className="truncate text-xs text-muted">
-                  {has ? `${set.title}.${k.kind === "docx" ? "docx" : "pdf"}` : `${k.format}${set.published ? "" : " · being prepared"}`}
-                </p>
-              </div>
-              {set.owned && has && set.paperId && (
-                <a href={`/api/download?paper=${set.paperId}&kind=${k.kind}`} className="text-sm font-semibold text-teal hover:underline">
-                  Download
-                </a>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-5">
-        {set.owned ? (
-          <Link href="/account" className="btn btn-outline w-full text-sm">
-            Open in My papers
-          </Link>
-        ) : set.published && set.paperId ? (
-          <div className="grid grid-cols-[1fr_auto] items-start gap-2">
-            <BuyButton
-              type="paper"
-              paperId={set.paperId}
-              label={`Buy set ${set.setNo} · ${formatINR(set.pricePaise)}`}
-              className="btn btn-primary w-full !px-3 text-sm"
-              signedIn={signedIn}
-              returnTo={returnTo}
-              pricing={{ kind: "paper", subjectId, classLevel, basePaise: set.pricePaise }}
-            />
-            <AddToCartButton item={{ kind: "paper", id: set.paperId, subjectId }} className="btn btn-outline !px-3 text-sm" compact />
-          </div>
-        ) : (
-          <button className="btn btn-outline w-full text-sm" disabled>
-            Coming soon
-          </button>
-        )}
-      </div>
-    </article>
-  );
-}

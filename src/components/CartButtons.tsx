@@ -92,7 +92,7 @@ export function CartLink() {
         )}
       </Link>
       {toast && pathname !== "/cart" && (
-        <div className="fixed inset-x-3 bottom-4 z-[55] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink-deep px-4 py-3 text-sm text-white shadow-xl sm:inset-x-auto sm:right-5" role="status" aria-live="polite">
+        <div className="fixed inset-x-3 bottom-20 z-[55] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink-deep px-4 py-3 text-sm text-white shadow-xl sm:inset-x-auto sm:right-5" role="status" aria-live="polite">
           <Icon name="checkCircle" className="h-5 w-5 shrink-0 text-gold-bright" />
           <span className="flex-1">{toast}</span>
           <Link href="/cart" className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:bg-gold-bright" onClick={() => setToast(null)}>

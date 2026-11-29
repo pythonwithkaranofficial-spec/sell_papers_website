@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
-import { site } from "@/lib/site";
+import { site, whatsappLink } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Contact us" };
 
@@ -31,7 +31,7 @@ export default function Contact() {
             {site.supportPhone}
           </a>
           <a
-            href={`https://wa.me/${site.supportPhone.replace(/\D/g, "")}`}
+            href={whatsappLink()}
             target="_blank"
             rel="noreferrer"
             className="mt-2 inline-block text-sm font-semibold text-gold underline underline-offset-4"

@@ -97,6 +97,13 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, paperId, subjectId, phone: askPhone ? phone : undefined, coupon: discount > 0 ? coupon?.code : undefined }),
       });
+      if (res.status === 401) {
+        // Signed out (pages are pre-built, so the button can't always know in advance): go and sign in first.
+        router.push(`/login?next=${encodeURIComponent(returnTo)}`);
+        setBusy(false);
+        setOpening(false);
+        return;
+      }
       const order = await res.json();
       if (order.needPhone) {
         setAskPhone(true);
@@ -122,6 +129,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       setBusy(false);
       if (ok) {
         setMsg({ ok: true, text: "Payment successful! Your papers are ready in My papers." });
+        window.dispatchEvent(new Event("cbse-owned-changed")); // show "Owned" and download buttons straight away
         router.refresh();
       } else setMsg({ ok: false, text: out.error || "Payment not completed." });
     } catch (e) {

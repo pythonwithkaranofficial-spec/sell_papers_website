@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { site } from "@/lib/site";
+import { site, whatsappLink } from "@/lib/site";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
 import { PaymentMethods } from "./Trust";
@@ -61,6 +61,12 @@ export function Footer() {
               <Icon name="phone" className="h-4 w-4 text-gold-bright" />
               <a href={`tel:${site.supportPhone.replace(/[^\d+]/g, "")}`} className="hover:text-white">
                 {site.supportPhone}
+              </a>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <Icon name="phone" className="h-4 w-4 text-[#25d366]" />
+              <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="hover:text-white">
+                WhatsApp us
               </a>
             </li>
           </ul>
