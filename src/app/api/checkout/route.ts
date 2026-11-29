@@ -3,8 +3,7 @@ import { setTitle, subjectById } from "@/lib/catalog";
 import { cashfreeCustomerId, cashfreeMode, createCashfreeOrder, normalisePhone } from "@/lib/cashfree";
 import { applyCoupon } from "@/lib/coupons";
 import { activeGateway } from "@/lib/gateway";
-import { razorpay, razorpayKeyId } from "@/lib/razorpay";
-import { site } from "@/lib/site";
+import { LIMITS, allow, ipKey, tooMany } from "@/lib/ratelimit";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
@@ -13,7 +12,7 @@ export function GET() {
   return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
-// Creates an order for one set or a whole-subject bundle with the active payment gateway (Cashfree or Razorpay).
+// Creates a Cashfree order for one set or a whole-subject bundle.
 // The price always comes from the database, never from the browser.
 export async function POST(req: Request) {
   const gateway = activeGateway();
@@ -21,6 +20,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Payments are not set up yet. Please try again soon." }, { status: 503 });
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Please sign in to buy." }, { status: 401 });
+  if (!(await allow(LIMITS.checkout, user.id, ipKey(req)))) return tooMany(LIMITS.checkout);
 
   const body = (await req.json().catch(() => ({}))) as { type?: string; paperId?: string; subjectId?: string; phone?: string; coupon?: string };
   const admin = createAdminClient();
@@ -112,25 +112,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ gateway: "cashfree", mode: cashfreeMode, orderId, amount, paymentSessionId: cf.order.payment_session_id });
   }
 
-  const { data: dbOrder, error } = await admin.from("orders").insert({ ...row, amount_paise: amount, currency: "INR" }).select("id").single();
-  if (error || !dbOrder) return NextResponse.json({ error: "Could not start checkout." }, { status: 500 });
-
-  const rzOrder = await razorpay().orders.create({
-    amount,
-    currency: "INR",
-    receipt: dbOrder.id.slice(0, 40),
-    notes: { order_db_id: dbOrder.id, user_id: user.id },
-  });
-  await admin.from("orders").update({ razorpay_order_id: rzOrder.id }).eq("id", dbOrder.id);
-
-  return NextResponse.json({
-    gateway: "razorpay",
-    keyId: razorpayKeyId,
-    orderId: rzOrder.id,
-    amount,
-    currency: "INR",
-    name: site.name,
-    description,
-    email: user.email ?? "",
-  });
+  return NextResponse.json({ error: "Payments are not set up yet. Please try again soon." }, { status: 503 });
 }

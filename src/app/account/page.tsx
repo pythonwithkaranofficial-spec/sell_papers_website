@@ -28,6 +28,9 @@ export default async function AccountPage() {
           <p className="eyebrow">My account</p>
           <h1 className="font-display mt-2 text-4xl font-semibold">My papers</h1>
           <p className="mt-2 text-sm text-muted">Signed in as {user.email}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+            <Icon name="lock" className="h-3.5 w-3.5" /> Your downloads are personalised with your email — for your personal use only, please don&apos;t share them.
+          </p>
         </div>
         <div className="flex gap-2">
         {admin && (

@@ -15,12 +15,10 @@ type Props = {
   pricing?: PricedItem;
 };
 
-type RazorpayOptions = Record<string, unknown> & { handler: (r: Record<string, string>) => void };
 type CashfreeResult = { error?: { message?: string }; paymentDetails?: { paymentMessage?: string }; redirect?: boolean };
 type CashfreeInstance = { checkout: (o: { paymentSessionId: string; redirectTarget: "_modal" | "_self" }) => Promise<CashfreeResult> };
 declare global {
   interface Window {
-    Razorpay?: new (o: RazorpayOptions) => { open: () => void; on: (e: string, cb: (r: unknown) => void) => void };
     Cashfree?: (o: { mode: "sandbox" | "production" }) => CashfreeInstance;
   }
 }
@@ -45,7 +43,6 @@ export function loadScript(src: string): Promise<boolean> {
   return p;
 }
 export const CASHFREE_JS = "https://sdk.cashfree.com/js/v3/cashfree.js";
-const RAZORPAY_JS = "https://checkout.razorpay.com/v1/checkout.js";
 
 let warmed = false;
 /** Get everything ready while the buyer is still reading the page, so the click opens payment fast. */
@@ -115,50 +112,18 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       if (!res.ok) throw new Error(order.error || "Could not start payment");
       setAskPhone(false);
 
-      if (order.gateway === "cashfree") {
-        if (!(await loadScript(CASHFREE_JS)) || !window.Cashfree) throw new Error("Could not load the payment window. Check your connection.");
-        const cashfree = window.Cashfree({ mode: order.mode });
-        const done = cashfree.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: "_modal" });
-        setTimeout(() => setOpening(false), 600); // Cashfree's window is now on screen
-        await done;
-        // Whatever the popup reports, ask our server — it checks with Cashfree before unlocking anything.
-        const { ok, out } = await confirm({ gateway: "cashfree", orderId: order.orderId });
-        setBusy(false);
-        if (ok) {
-          setMsg({ ok: true, text: "Payment successful! Your papers are ready in My papers." });
-          router.refresh();
-        } else setMsg({ ok: false, text: out.error || "Payment not completed." });
-        return;
-      }
-
-      if (!(await loadScript(RAZORPAY_JS)) || !window.Razorpay) throw new Error("Could not load the payment window. Check your connection.");
-      const rz = new window.Razorpay({
-        key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
-        name: order.name,
-        description: order.description,
-        order_id: order.orderId,
-        prefill: { email: order.email },
-        theme: { color: "#0e1b33" },
-        modal: { ondismiss: () => setBusy(false) },
-        handler: async (r: Record<string, string>) => {
-          const { ok, out } = await confirm(r);
-          setBusy(false);
-          if (!ok) {
-            setMsg({ ok: false, text: out.error || "Payment received but verification failed — it will be confirmed shortly." });
-            return;
-          }
-          setMsg({ ok: true, text: "Payment successful! Your papers are ready in My papers." });
-          router.refresh();
-        },
-      });
-      rz.on("payment.failed", () => {
-        setBusy(false);
-        setMsg({ ok: false, text: "Payment failed. No money was taken — please try again." });
-      });
-      rz.open();
-      setOpening(false);
+      if (!(await loadScript(CASHFREE_JS)) || !window.Cashfree) throw new Error("Could not load the payment window. Check your connection.");
+      const cashfree = window.Cashfree({ mode: order.mode });
+      const done = cashfree.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: "_modal" });
+      setTimeout(() => setOpening(false), 600); // Cashfree's window is now on screen
+      await done;
+      // Whatever the popup reports, ask our server — it checks with Cashfree before unlocking anything.
+      const { ok, out } = await confirm({ gateway: "cashfree", orderId: order.orderId });
+      setBusy(false);
+      if (ok) {
+        setMsg({ ok: true, text: "Payment successful! Your papers are ready in My papers." });
+        router.refresh();
+      } else setMsg({ ok: false, text: out.error || "Payment not completed." });
     } catch (e) {
       setOpening(false);
       setBusy(false);

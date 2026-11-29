@@ -207,6 +207,16 @@ export default async function SubjectPage({
                 {setPrice < SET_COMPARE_PAISE && <span className="font-normal text-muted line-through">{formatINR(SET_COMPARE_PAISE)}</span>}{" "}
                 {formatINR(setPrice)} ↓
               </Link>
+              {detail.live && available > 0 && (
+                <a
+                  href={`/api/sample?subject=${subject.id}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-gold/50 bg-gold-soft/60 px-3 py-2 text-sm font-semibold text-gold hover:bg-gold-soft"
+                >
+                  <Icon name="file" className="h-4 w-4" /> See a free sample (2 pages)
+                </a>
+              )}
               <div className="mt-5 space-y-2 border-t border-line pt-4 text-xs text-muted">
                 <p className="flex items-center gap-2">
                   <Icon name="bolt" className="h-4 w-4 text-gold" /> Instant download after payment
@@ -273,6 +283,11 @@ export default async function SubjectPage({
                 </li>
               ))}
             </ul>
+            {detail.live && available > 0 && (
+              <a href={`/api/sample?subject=${subject.id}`} target="_blank" rel="noopener" className="btn btn-outline mt-6">
+                <Icon name="file" className="h-4 w-4" /> Open a free 2-page sample
+              </a>
+            )}
           </div>
         </div>
       </section>

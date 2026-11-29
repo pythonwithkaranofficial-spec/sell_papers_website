@@ -122,7 +122,7 @@ async function Dashboard({ admin }: { admin: Admin }) {
       <div className="card mt-6 overflow-hidden">
         <div className="flex items-center justify-between border-b border-line p-4">
           <h2 className="font-display text-xl font-semibold">Latest orders</h2>
-          <span className="text-xs text-muted">Full payment details are in your Razorpay dashboard</span>
+          <span className="text-xs text-muted">Full payment details are in your Cashfree dashboard</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
@@ -238,7 +238,7 @@ async function Payments({ admin, status }: { admin: Admin; status?: string }) {
     <>
       <p className="mb-5 text-sm text-ink-soft">
         Straight from {source.name} ({source.live ? "live mode — real money" : "test mode"}), latest {payments.length} payments of this website.{" "}
-        {source.gateway === "razorpay" ? "Click a payment ID to open it in Razorpay, where you can also issue refunds." : "Issue refunds from the Cashfree dashboard (Transactions)."}
+        Issue refunds from the Cashfree dashboard (Transactions).
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(([label, count, note, color]) => (
@@ -305,13 +305,7 @@ async function Payments({ admin, status }: { admin: Admin; status?: string }) {
                       {x.error && <p className="mt-1 max-w-[220px] text-xs text-red-700">{x.error}</p>}
                     </td>
                     <td className="p-3">
-                      {source.gateway === "razorpay" ? (
-                        <a href={`https://dashboard.razorpay.com/app/payments/${x.id}`} target="_blank" rel="noreferrer" className="font-mono text-xs text-ink-soft underline">
-                          {x.id}
-                        </a>
-                      ) : (
-                        <span className="font-mono text-xs text-ink-soft">{x.id}</span>
-                      )}
+                      <span className="font-mono text-xs text-ink-soft">{x.id}</span>
                     </td>
                   </tr>
                 );

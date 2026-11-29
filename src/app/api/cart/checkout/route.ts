@@ -3,6 +3,7 @@ import { priceCart } from "@/lib/cart";
 import { cleanCart } from "@/lib/cart-shared";
 import { cashfreeCustomerId, cashfreeMode, createCashfreeOrder, normalisePhone } from "@/lib/cashfree";
 import { activeGateway } from "@/lib/gateway";
+import { LIMITS, allow, ipKey, tooMany } from "@/lib/ratelimit";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
@@ -15,6 +16,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Cart checkout is not available right now. Please buy items one at a time." }, { status: 503 });
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Please sign in to check out." }, { status: 401 });
+  if (!(await allow(LIMITS.checkout, user.id, ipKey(req)))) return tooMany(LIMITS.checkout);
 
   const body = (await req.json().catch(() => ({}))) as { items?: unknown; coupon?: string; phone?: string };
   const items = cleanCart(body.items);

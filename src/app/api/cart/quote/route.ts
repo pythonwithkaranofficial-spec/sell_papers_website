@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { priceCart } from "@/lib/cart";
 import { cleanCart } from "@/lib/cart-shared";
+import { LIMITS, allow, ipKey, tooMany } from "@/lib/ratelimit";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
@@ -10,6 +11,8 @@ export async function POST(req: Request) {
   if (!isSupabaseConfigured) return NextResponse.json({ error: "The shop is not set up yet." }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as { items?: unknown; coupon?: string };
   const user = await getUser();
+  const limit = body.coupon ? LIMITS.quoteCoupon : LIMITS.quote;
+  if (!(await allow(limit, ipKey(req), user?.id))) return tooMany(limit);
   try {
     const { quote } = await priceCart(createAdminClient(), cleanCart(body.items), user?.id ?? null, body.coupon || null);
     return NextResponse.json(quote, { headers: { "Cache-Control": "no-store" } });

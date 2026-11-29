@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { subjectById } from "@/lib/catalog";
+import { LIMITS, allow, tooMany } from "@/lib/ratelimit";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
@@ -21,6 +22,7 @@ export async function POST(req: Request) {
   if (!isSupabaseConfigured) return NextResponse.json({ error: "Favourites are not available yet." }, { status: 503 });
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Please sign in to save favourites." }, { status: 401 });
+  if (!(await allow(LIMITS.favourite, user.id))) return tooMany(LIMITS.favourite);
   const body = (await req.json().catch(() => ({}))) as { subjectId?: string; favourite?: boolean };
   if (!body.subjectId || !subjectById(body.subjectId)) return NextResponse.json({ error: "Unknown subject." }, { status: 400 });
   const admin = createAdminClient();

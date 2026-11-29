@@ -13,7 +13,7 @@ export type OrderRow = {
   amount_paise: number;
 };
 
-/** Gateway order ids are our UUIDs (Cashfree) or Razorpay's "order_…" ids. Anything else is rejected before it reaches a query. */
+/** Gateway order ids are our UUIDs (Cashfree; older Razorpay orders used "order_…"). Anything else is rejected before it reaches a query. */
 export const isGatewayOrderId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(id);
 
 /**
