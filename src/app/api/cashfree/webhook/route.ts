@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyCashfreeWebhook } from "@/lib/cashfree";
-import { fulfilOrder } from "@/lib/orders";
+import { fulfilOrder, markGatewayOrderFailed, ordersForGatewayId } from "@/lib/orders";
 import { createAdminClient } from "@/lib/supabase/server";
 
 // Cashfree webhook (Cashfree dashboard → Developers → Webhooks → add https://<site>/api/cashfree/webhook).
@@ -38,14 +38,15 @@ export async function POST(req: Request) {
   } else if (type.startsWith("PAYMENT_FAILED")) {
     const orderId = event.data?.order?.order_id;
     // Never downgrade an order that was already paid (a buyer can fail once, then pay successfully).
-    if (orderId) await admin.from("orders").update({ status: "failed" }).eq("razorpay_order_id", orderId).eq("status", "created");
+    if (orderId) await markGatewayOrderFailed(admin, orderId);
   } else if (type.startsWith("REFUND_STATUS") || type.startsWith("AUTO_REFUND_STATUS")) {
     const r = event.data?.refund;
     if (r?.order_id && r.refund_status === "SUCCESS") {
-      const { data: order } = await admin.from("orders").select("id,amount_paise").eq("razorpay_order_id", r.order_id).maybeSingle();
-      // Full refund only: a partial refund keeps the customer's access.
-      if (order && Math.round((r.refund_amount ?? 0) * 100) >= (order.amount_paise as number)) {
-        await admin.from("purchases").delete().eq("order_id", order.id);
+      // One payment can cover several items (cart). Full refund only: a partial refund keeps the customer's access.
+      const orders = await ordersForGatewayId(admin, r.order_id);
+      const total = orders.reduce((n, o) => n + o.amount_paise, 0);
+      if (orders.length && Math.round((r.refund_amount ?? 0) * 100) >= total) {
+        await admin.from("purchases").delete().in("order_id", orders.map((o) => o.id));
       }
     }
   }

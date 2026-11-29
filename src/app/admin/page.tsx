@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminSetRow, AdminSubjectPrice } from "@/components/AdminControls";
+import { CouponManager, type CouponRow } from "@/components/AdminCoupons";
 import { AccessManager, AdminManager, BulkPricing, type PriceRow } from "@/components/AdminTools";
+import { couponStatus, summary as couponSummary, type Coupon } from "@/lib/coupons";
 import { isOwner, listAllUsers, ownerEmails } from "@/lib/admin";
 import { CLASSES, SUBJECTS, setTitle, subjectById, subjectsFor } from "@/lib/catalog";
 import { getPaymentsReport, paymentsSource } from "@/lib/payments";
@@ -17,6 +19,7 @@ const TABS = [
   { key: "payments", label: "Payments" },
   { key: "customers", label: "Customers" },
   { key: "prices", label: "Prices (bulk)" },
+  { key: "coupons", label: "Coupons" },
   { key: "papers", label: "Papers & files" },
   { key: "access", label: "Customer access" },
   { key: "admins", label: "Admins" },
@@ -63,6 +66,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         {tab === "payments" && <Payments admin={admin} status={params.status} />}
         {tab === "customers" && <Customers admin={admin} />}
         {tab === "prices" && <Prices admin={admin} />}
+        {tab === "coupons" && <Coupons admin={admin} />}
         {tab === "papers" && <Papers admin={admin} subjectId={params.subject} />}
         {tab === "access" && (
           <AccessManager initialEmail={params.email ?? ""} subjects={SUBJECTS.map((s) => ({ id: s.id, label: `Class ${s.classLevel} · ${s.name}` }))} />
@@ -464,6 +468,38 @@ async function Customers({ admin }: { admin: Admin }) {
       </div>
     </>
   );
+}
+
+/* ------------------------------------------------------------------ coupons */
+
+async function Coupons({ admin }: { admin: Admin }) {
+  const { data, error } = await admin.from("coupons").select("*").order("created_at", { ascending: false });
+  if (error) {
+    return (
+      <div className="card p-6 text-sm text-ink-soft">
+        <p className="font-semibold text-ink">One-time setup needed for coupons</p>
+        <p className="mt-2">
+          Open Supabase, then <strong>SQL Editor</strong>, then New query. Paste the contents of <code>website/supabase/migrations/0003_coupons.sql</code>{" "}
+          and click <strong>Run</strong>. Then refresh this page.
+        </p>
+      </div>
+    );
+  }
+  const { data: used } = await admin.from("orders").select("*").eq("status", "paid").not("coupon_id", "is", null).limit(50000);
+  // A cart paid in one go is one use, even when the coupon discounted several of its items.
+  const stats = new Map<string, { used: number; given: number; payments: Set<string> }>();
+  for (const o of (used ?? []) as { id: string; checkout_id?: string | null; coupon_id: string; discount_paise: number }[]) {
+    const s = stats.get(o.coupon_id) ?? { used: 0, given: 0, payments: new Set<string>() };
+    s.payments.add(o.checkout_id || o.id);
+    s.used = s.payments.size;
+    s.given += o.discount_paise ?? 0;
+    stats.set(o.coupon_id, s);
+  }
+  const rows: CouponRow[] = ((data ?? []) as Coupon[]).map((c) => {
+    const usedCount = stats.get(c.id)?.used ?? 0;
+    return { ...c, summary: couponSummary(c), used: usedCount, discountGiven: stats.get(c.id)?.given ?? 0, status: couponStatus(c, usedCount) };
+  });
+  return <CouponManager coupons={rows} subjects={SUBJECTS.map((s) => ({ id: s.id, label: `Class ${s.classLevel} · ${s.name}` }))} />;
 }
 
 /* ------------------------------------------------------------------ prices */

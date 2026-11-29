@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCashfreeOrder, getCashfreePayments } from "@/lib/cashfree";
-import { fulfilOrder } from "@/lib/orders";
+import { fulfilOrder, isGatewayOrderId, markGatewayOrderFailed, ordersForGatewayId } from "@/lib/orders";
 import { verifyPaymentSignature } from "@/lib/razorpay";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
@@ -19,19 +19,20 @@ export async function POST(req: Request) {
   };
   const admin = createAdminClient();
   const ownOrder = async (gatewayOrderId: string) => {
-    const { data } = await admin.from("orders").select("user_id,status").eq("razorpay_order_id", gatewayOrderId).maybeSingle();
-    return data && data.user_id === user.id ? data : null;
+    // A single item, or every item of a cart checkout — all must belong to the signed-in buyer.
+    const rows = await ordersForGatewayId(admin, gatewayOrderId);
+    return rows.length && rows.every((o) => o.user_id === user.id) ? rows : null;
   };
 
   if (b.gateway === "cashfree") {
-    if (!b.orderId) return NextResponse.json({ error: "Missing order." }, { status: 400 });
+    if (!isGatewayOrderId(b.orderId)) return NextResponse.json({ error: "Missing order." }, { status: 400 });
     if (!(await ownOrder(b.orderId))) return NextResponse.json({ error: "Order not found." }, { status: 404 });
     try {
       const order = await getCashfreeOrder(b.orderId);
       if (order.order_status !== "PAID") {
         const payments = await getCashfreePayments(b.orderId).catch(() => []);
         const last = payments[0];
-        if (last?.payment_status === "FAILED") await admin.from("orders").update({ status: "failed" }).eq("razorpay_order_id", b.orderId).eq("status", "created");
+        if (last?.payment_status === "FAILED") await markGatewayOrderFailed(admin, b.orderId);
         return NextResponse.json(
           { ok: false, status: last?.payment_status ?? order.order_status, error: last?.payment_status === "FAILED" ? "Payment failed. No money was taken — please try again." : "Payment not completed." },
           { status: 402 },

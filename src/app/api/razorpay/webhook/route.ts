@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fulfilOrder } from "@/lib/orders";
+import { fulfilOrder, markGatewayOrderFailed, ordersForGatewayId } from "@/lib/orders";
 import { verifyWebhookSignature } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -23,13 +23,13 @@ export async function POST(req: Request) {
     await fulfilOrder(orderId, payment.id);
   } else if (event.event === "payment.failed" && orderId) {
     // Never downgrade an order that was already paid (a buyer can fail once, then pay successfully).
-    await createAdminClient().from("orders").update({ status: "failed" }).eq("razorpay_order_id", orderId).eq("status", "created");
+    await markGatewayOrderFailed(createAdminClient(), orderId);
   } else if (event.event === "refund.processed" && payment && orderId) {
     const fullyRefunded = payment.refund_status === "full" || (payment.amount_refunded ?? 0) >= payment.amount;
     if (fullyRefunded) {
       const admin = createAdminClient();
-      const { data: order } = await admin.from("orders").select("id").eq("razorpay_order_id", orderId).maybeSingle();
-      if (order) await admin.from("purchases").delete().eq("order_id", order.id);
+      const orders = await ordersForGatewayId(admin, orderId);
+      if (orders.length) await admin.from("purchases").delete().in("order_id", orders.map((o) => o.id));
     }
   }
   return NextResponse.json({ ok: true });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { setTitle, subjectById } from "@/lib/catalog";
 import { cashfreeCustomerId, cashfreeMode, createCashfreeOrder, normalisePhone } from "@/lib/cashfree";
+import { applyCoupon } from "@/lib/coupons";
 import { activeGateway } from "@/lib/gateway";
 import { razorpay, razorpayKeyId } from "@/lib/razorpay";
 import { site } from "@/lib/site";
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Please sign in to buy." }, { status: 401 });
 
-  const body = (await req.json().catch(() => ({}))) as { type?: string; paperId?: string; subjectId?: string; phone?: string };
+  const body = (await req.json().catch(() => ({}))) as { type?: string; paperId?: string; subjectId?: string; phone?: string; coupon?: string };
   const admin = createAdminClient();
   let amount = 0;
   let description = "";
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
     gateway === "cashfree" ? admin.from("profiles").select("phone,full_name").eq("id", user.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const owned = ownedRes.data ?? [];
+  let itemSubjectId = "";
 
   if (isPaper) {
     const paper = itemRes.data as { id: string; subject_id: string; set_no: number; price_paise: number; is_published: boolean; paper_files: unknown[] } | null;
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
     if (owned.some((o) => o.paper_id === paper.id || o.subject_id === paper.subject_id))
       return NextResponse.json({ error: "You already own this set." }, { status: 409 });
     amount = paper.price_paise;
+    itemSubjectId = paper.subject_id;
     const subject = subjectById(paper.subject_id);
     description = subject ? setTitle(subject, paper.set_no) : `Set ${paper.set_no}`;
     Object.assign(row, { item_type: "paper", paper_id: paper.id });
@@ -55,8 +58,23 @@ export async function POST(req: Request) {
     if (!subj || !subj.is_bundle_on_sale) return NextResponse.json({ error: "Bundle not available." }, { status: 404 });
     if (owned.some((o) => o.subject_id === subj.id)) return NextResponse.json({ error: "You already own this bundle." }, { status: 409 });
     amount = subj.bundle_price_paise;
+    itemSubjectId = subj.id;
     description = `Class ${subj.class_level} ${subjectById(subj.id)?.name ?? subj.name} — all sets`;
     Object.assign(row, { item_type: "subject", subject_id: subj.id });
+  }
+
+  // Coupon: checked again here (never trusted from the browser) and applied to the price charged.
+  if (body.coupon) {
+    const c = await applyCoupon(admin, body.coupon, user.id, {
+      kind: isPaper ? "paper" : "subject",
+      subjectId: itemSubjectId,
+      classLevel: subjectById(itemSubjectId)?.classLevel ?? "",
+      basePaise: amount,
+    });
+    if (!c.ok) return NextResponse.json({ couponError: true, error: c.error }, { status: 400 });
+    Object.assign(row, { coupon_id: c.coupon.id, coupon_code: c.coupon.code, discount_paise: c.discount, list_amount_paise: amount });
+    description = `${description} (coupon ${c.coupon.code})`;
+    amount = c.finalPaise;
   }
 
   if (gateway === "cashfree") {
@@ -91,7 +109,7 @@ export async function POST(req: Request) {
       await admin.from("orders").update({ status: "failed" }).eq("id", orderId);
       return NextResponse.json({ error: `Could not start payment: ${cf.error}` }, { status: 502 });
     }
-    return NextResponse.json({ gateway: "cashfree", mode: cashfreeMode, orderId, paymentSessionId: cf.order.payment_session_id });
+    return NextResponse.json({ gateway: "cashfree", mode: cashfreeMode, orderId, amount, paymentSessionId: cf.order.payment_session_id });
   }
 
   const { data: dbOrder, error } = await admin.from("orders").insert({ ...row, amount_paise: amount, currency: "INR" }).select("id").single();

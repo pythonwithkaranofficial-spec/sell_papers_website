@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { findUserByEmail, isOwner, toPaise } from "@/lib/admin";
+import { normaliseCode } from "@/lib/coupons";
 import { SUBJECTS } from "@/lib/catalog";
 import { CATALOG_TAG } from "@/lib/data";
 import { DEFAULT_BUCKET, resolveStoragePath, toStoragePath } from "@/lib/storage";
@@ -17,6 +18,8 @@ const KINDS = ["docx", "pdf", "answer_key"] as const;
 //   { action: "bulk-prices", subjectIds[], setPrice?, bundlePrice?, percent?, percentTarget?, bundleOnSale?, setsOnSale? }  (rupees)
 //   { action: "add-admin", email } / { action: "remove-admin", userId }  (owners only)
 //   { action: "grant-access", email, subjectId, setNo? } / { action: "revoke-access", purchaseId }
+//   { action: "coupon-save", id?, code, discountType, discountValue, appliesTo, classLevel?, subjectIds?, minAmount?, maxUses?, startsAt?, endsAt?, description? }
+//   { action: "coupon-toggle", id, isActive } / { action: "coupon-delete", id }
 //   { action: "customer", email }  -> that customer's purchases
 export async function POST(req: Request) {
   const user = await getUser();
@@ -236,6 +239,47 @@ async function handle(
       const { error } = await admin.from("purchases").delete().eq("id", id);
       if (error) return bad(error.message, 500);
       return NextResponse.json({ ok: true, message: "Access removed." });
+    }
+    case "coupon-save": {
+      const code = normaliseCode(b.code);
+      if (code.length < 3) return bad("Code must be at least 3 letters/numbers (A–Z, 0–9, - or _).");
+      const type = b.discountType === "flat" ? "flat" : "percent";
+      const value = Number(b.discountValue);
+      if (!Number.isFinite(value) || value <= 0) return bad("Enter the discount amount.");
+      if (type === "percent" && value > 90) return bad("Percentage discount can be at most 90%.");
+      const appliesTo = ["all", "sets", "bundles"].includes(String(b.appliesTo)) ? String(b.appliesTo) : "all";
+      const classLevel = b.classLevel === "10" || b.classLevel === "12" ? b.classLevel : null;
+      const subjectIds = (Array.isArray(b.subjectIds) ? b.subjectIds : []).map(String).filter((id) => VALID_SUBJECTS.has(id));
+      const maxUses = b.maxUses ? Math.max(1, Math.round(Number(b.maxUses))) : null;
+      const rowData = {
+        code,
+        description: String(b.description || "").slice(0, 200) || null,
+        discount_type: type,
+        discount_value: type === "percent" ? Math.round(value) : Math.round(value) * 100,
+        applies_to: appliesTo,
+        class_level: classLevel,
+        subject_ids: subjectIds.length ? subjectIds : null,
+        min_amount_paise: b.minAmount ? Math.max(0, Math.round(Number(b.minAmount))) * 100 : 0,
+        max_uses: maxUses,
+        per_user_limit: 1,
+        starts_at: b.startsAt ? new Date(String(b.startsAt)).toISOString() : null,
+        ends_at: b.endsAt ? new Date(String(b.endsAt)).toISOString() : null,
+        is_active: b.isActive === undefined ? true : Boolean(b.isActive),
+      };
+      const q = b.id ? admin.from("coupons").update(rowData).eq("id", String(b.id)) : admin.from("coupons").insert(rowData);
+      const { error } = await q;
+      if (error) return bad(error.code === "23505" ? `The code ${code} already exists.` : error.message, error.code === "23505" ? 409 : 500);
+      return NextResponse.json({ ok: true, message: `Coupon ${code} ${b.id ? "updated" : "created"}.` });
+    }
+    case "coupon-toggle": {
+      const { error } = await admin.from("coupons").update({ is_active: Boolean(b.isActive) }).eq("id", String(b.id || ""));
+      if (error) return bad(error.message, 500);
+      return NextResponse.json({ ok: true, message: b.isActive ? "Coupon switched on." : "Coupon paused." });
+    }
+    case "coupon-delete": {
+      const { error } = await admin.from("coupons").delete().eq("id", String(b.id || ""));
+      if (error) return bad(error.message, 500);
+      return NextResponse.json({ ok: true, message: "Coupon deleted. Past orders keep their record of the discount." });
     }
     default:
       return NextResponse.json({ error: "unknown action" }, { status: 400 });

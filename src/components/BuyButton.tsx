@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { couponDiscount, useCoupon, type PricedItem } from "./Coupon";
 
 type Props = {
   type: "paper" | "subject";
@@ -10,6 +11,8 @@ type Props = {
   className?: string;
   signedIn: boolean;
   returnTo: string;
+  /** Lets the button show the coupon price (display only; the server decides the real price). */
+  pricing?: PricedItem;
 };
 
 type RazorpayOptions = Record<string, unknown> & { handler: (r: Record<string, string>) => void };
@@ -23,7 +26,7 @@ declare global {
 }
 
 const scripts = new Map<string, Promise<boolean>>();
-function loadScript(src: string): Promise<boolean> {
+export function loadScript(src: string): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
   let p = scripts.get(src);
   if (!p) {
@@ -41,12 +44,12 @@ function loadScript(src: string): Promise<boolean> {
   }
   return p;
 }
-const CASHFREE_JS = "https://sdk.cashfree.com/js/v3/cashfree.js";
+export const CASHFREE_JS = "https://sdk.cashfree.com/js/v3/cashfree.js";
 const RAZORPAY_JS = "https://checkout.razorpay.com/v1/checkout.js";
 
 let warmed = false;
 /** Get everything ready while the buyer is still reading the page, so the click opens payment fast. */
-function warmUp() {
+export function warmUp() {
   if (warmed || typeof window === "undefined") return;
   warmed = true;
   for (const origin of ["https://sdk.cashfree.com", "https://api.cashfree.com", "https://sandbox.cashfree.com"]) {
@@ -60,7 +63,9 @@ function warmUp() {
   void fetch("/api/checkout", { method: "GET", cache: "no-store" }).catch(() => {}); // wake the server (no cold start)
 }
 
-export function BuyButton({ type, paperId, subjectId, label, className, signedIn, returnTo }: Props) {
+export function BuyButton({ type, paperId, subjectId, label, className, signedIn, returnTo, pricing }: Props) {
+  const { coupon, clear: clearCoupon } = useCoupon();
+  const discount = couponDiscount(coupon, pricing);
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -93,7 +98,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, paperId, subjectId, phone: askPhone ? phone : undefined }),
+        body: JSON.stringify({ type, paperId, subjectId, phone: askPhone ? phone : undefined, coupon: discount > 0 ? coupon?.code : undefined }),
       });
       const order = await res.json();
       if (order.needPhone) {
@@ -102,6 +107,10 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
         setBusy(false);
         setOpening(false);
         return;
+      }
+      if (order.couponError) {
+        clearCoupon();
+        throw new Error(`${order.error} The coupon has been removed — you can buy at the normal price.`);
       }
       if (!res.ok) throw new Error(order.error || "Could not start payment");
       setAskPhone(false);
@@ -184,10 +193,18 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
           </>
         ) : askPhone ? (
           "Continue to payment"
+        ) : discount > 0 && pricing ? (
+          <>
+            {label.replace(/ · ₹[\d,]+$/, "")} · <span className="font-normal line-through opacity-70">₹{(pricing.basePaise / 100).toLocaleString("en-IN")}</span>{" "}
+            ₹{((pricing.basePaise - discount) / 100).toLocaleString("en-IN")}
+          </>
         ) : (
           label
         )}
       </button>
+      {discount > 0 && coupon && !busy && (
+        <p className="mt-1 text-center text-[11px] font-medium text-gold">Coupon {coupon.code}: you save ₹{(discount / 100).toLocaleString("en-IN")}</p>
+      )}
       {opening && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/35 backdrop-blur-[2px]" role="status" aria-live="polite">
           <div className="card flex items-center gap-3 px-6 py-4 text-sm font-medium">
@@ -204,7 +221,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
   );
 }
 
-function Spinner() {
+export function Spinner() {
   return (
     <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />

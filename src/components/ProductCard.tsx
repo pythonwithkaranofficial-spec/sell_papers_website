@@ -2,6 +2,7 @@ import Link from "next/link";
 import { streamColor, type Subject } from "@/lib/catalog";
 import type { SubjectSummary } from "@/lib/data";
 import { SET_COMPARE_PAISE, BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT } from "@/lib/site";
+import { FavouriteButton } from "./FavouriteButton";
 import { Icon } from "./Icon";
 import { SubjectCover } from "./SubjectCover";
 
@@ -11,14 +12,15 @@ export function bundleSaving(bundlePricePaise: number) {
 }
 
 /** Store tile for one subject (links to its product page). */
-export function ProductCard({ subject, summary }: { subject: Subject; summary: SubjectSummary }) {
+export function ProductCard({ subject, summary, refreshOnFavourite = false }: { subject: Subject; summary: SubjectSummary; refreshOnFavourite?: boolean }) {
   const color = streamColor(subject.stream);
   const save = bundleSaving(summary.bundlePricePaise);
   const hindi = subject.language === "hi" ? "font-[family-name:var(--font-hindi)]" : "";
   return (
+    <div className="relative flex">
     <Link
       href={`/classes/${subject.classLevel}/${subject.slug}`}
-      className="card card-hover group flex flex-col overflow-hidden"
+      className="card card-hover group flex w-full flex-col overflow-hidden"
       aria-label={`Class ${subject.classLevel} ${subject.name} practice papers`}
     >
       <div className="relative grid place-items-center px-6 pb-6 pt-8" style={{ background: `linear-gradient(160deg, ${color}10, ${color}2e)` }}>
@@ -60,6 +62,11 @@ export function ProductCard({ subject, summary }: { subject: Subject; summary: S
         </div>
       </div>
     </Link>
+      {/* outside the link, so tapping the heart doesn't open the page */}
+      <div className="absolute right-3 top-3 z-10">
+        <FavouriteButton subjectId={subject.id} subjectName={`Class ${subject.classLevel} ${subject.name}`} refreshOnChange={refreshOnFavourite} />
+      </div>
+    </div>
   );
 }
 

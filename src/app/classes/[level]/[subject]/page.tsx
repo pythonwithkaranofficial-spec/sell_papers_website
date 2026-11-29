@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BuyButton } from "@/components/BuyButton";
+import { AddToCartButton } from "@/components/CartButtons";
+import { CouponBox, CouponProvider } from "@/components/Coupon";
+import { FavouriteButton } from "@/components/FavouriteButton";
 import { FileBadge } from "@/components/FileBadge";
 import { Icon, type IconName } from "@/components/Icon";
 import { PaperPreview } from "@/components/PaperPreview";
@@ -27,8 +30,15 @@ export async function generateMetadata({ params }: { params: Promise<{ level: st
   };
 }
 
-export default async function SubjectPage({ params }: { params: Promise<{ level: string; subject: string }> }) {
+export default async function SubjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ level: string; subject: string }>;
+  searchParams: Promise<{ coupon?: string }>;
+}) {
   const { level, subject: slug } = await params;
+  const { coupon: couponFromLink } = await searchParams;
   const subject = findSubject(level, slug);
   if (!subject) notFound();
   const user = await getUser();
@@ -83,7 +93,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
   };
 
   return (
-    <>
+    <CouponProvider initialCode={couponFromLink}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd).replace(/</g, "\\u003c") }}
@@ -116,6 +126,9 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
                 {subject.name} Practice Papers
               </h1>
               <p className={`mt-4 max-w-xl leading-relaxed text-ink-soft ${hindi}`}>{subject.blurb}</p>
+              <div className="mt-4">
+                <FavouriteButton subjectId={subject.id} subjectName={`Class ${level} ${subject.name}`} variant="pill" />
+              </div>
               <dl className="mt-6 grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
                 {facts.map(([icon, v, l]) => (
                   <div key={v} className="rounded-xl border border-line bg-white p-3">
@@ -175,11 +188,18 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
                     className="btn btn-gold btn-lg w-full"
                     signedIn={!!user}
                     returnTo={path}
+                    pricing={{ kind: "subject", subjectId: subject.id, classLevel: subject.classLevel, basePaise: detail.bundlePricePaise }}
                   />
                 ) : (
                   <button className="btn btn-outline w-full" disabled>
                     Bundle available soon
                   </button>
+                )}
+                {!detail.ownsBundle && detail.live && detail.bundleOnSale && available > 0 && (
+                  <AddToCartButton item={{ kind: "subject", id: subject.id, subjectId: subject.id }} className="btn btn-outline mt-2 w-full" />
+                )}
+                {!detail.ownsBundle && detail.live && available > 0 && (
+                  <CouponBox className="mt-3" />
                 )}
               </div>
               <Link href="#sets" className="mt-3 block text-center text-sm font-semibold text-ink-soft hover:text-gold">
@@ -216,6 +236,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
             title="Choose individual sets"
             text="Each set includes the question paper (Word) and the question paper with its answer key (PDF). Digital product — all sales are final, so please check the set number before you pay."
           />
+          <CouponBox />
           {ownedCount > 0 && (
             <Link href="/account" className="btn btn-outline">
               <Icon name="download" className="h-4 w-4" /> You own {ownedCount} {ownedCount === 1 ? "set" : "sets"}
@@ -224,7 +245,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
         </div>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {detail.sets.map((set) => (
-            <SetCard key={set.setNo} set={set} signedIn={!!user} returnTo={path} />
+            <SetCard key={set.setNo} set={set} signedIn={!!user} returnTo={path} subjectId={subject.id} classLevel={subject.classLevel} />
           ))}
         </div>
       </section>
@@ -277,11 +298,23 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
           ))}
         </div>
       </section>
-    </>
+    </CouponProvider>
   );
 }
 
-function SetCard({ set, signedIn, returnTo }: { set: SetInfo; signedIn: boolean; returnTo: string }) {
+function SetCard({
+  set,
+  signedIn,
+  returnTo,
+  subjectId,
+  classLevel,
+}: {
+  set: SetInfo;
+  signedIn: boolean;
+  returnTo: string;
+  subjectId: string;
+  classLevel: string;
+}) {
   const kinds = FILE_KINDS.filter((k) => !("optional" in k) || set.files.includes(k.kind));
   return (
     <article
@@ -339,14 +372,18 @@ function SetCard({ set, signedIn, returnTo }: { set: SetInfo; signedIn: boolean;
             Open in My papers
           </Link>
         ) : set.published && set.paperId ? (
-          <BuyButton
-            type="paper"
-            paperId={set.paperId}
-            label={`Buy set ${set.setNo} · ${formatINR(set.pricePaise)}`}
-            className="btn btn-primary w-full text-sm"
-            signedIn={signedIn}
-            returnTo={returnTo}
-          />
+          <div className="grid grid-cols-[1fr_auto] items-start gap-2">
+            <BuyButton
+              type="paper"
+              paperId={set.paperId}
+              label={`Buy set ${set.setNo} · ${formatINR(set.pricePaise)}`}
+              className="btn btn-primary w-full !px-3 text-sm"
+              signedIn={signedIn}
+              returnTo={returnTo}
+              pricing={{ kind: "paper", subjectId, classLevel, basePaise: set.pricePaise }}
+            />
+            <AddToCartButton item={{ kind: "paper", id: set.paperId, subjectId }} className="btn btn-outline !px-3 text-sm" compact />
+          </div>
         ) : (
           <button className="btn btn-outline w-full text-sm" disabled>
             Coming soon

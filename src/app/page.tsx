@@ -44,6 +44,10 @@ const faqs = [
     q: "Is my payment safe?",
     a: "Yes. Payments are processed by an RBI-authorised payment gateway; we never see your card or UPI details.",
   },
+  {
+    q: "I saw a cashback offer on the payment page. Who gives it?",
+    a: "Offers shown on the payment page (e.g. Paytm or bank cashback) are run by those companies under their own terms. We don't control or provide them. Please check the offer's terms on the payment page, and contact that company if you have a question about it.",
+  },
 ];
 
 const audiences: { icon: IconName; title: string; text: string; points: string[] }[] = [
