@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Props = {
   type: "paper" | "subject";
@@ -44,12 +44,36 @@ function loadScript(src: string): Promise<boolean> {
 const CASHFREE_JS = "https://sdk.cashfree.com/js/v3/cashfree.js";
 const RAZORPAY_JS = "https://checkout.razorpay.com/v1/checkout.js";
 
+let warmed = false;
+/** Get everything ready while the buyer is still reading the page, so the click opens payment fast. */
+function warmUp() {
+  if (warmed || typeof window === "undefined") return;
+  warmed = true;
+  for (const origin of ["https://sdk.cashfree.com", "https://api.cashfree.com", "https://sandbox.cashfree.com"]) {
+    const l = document.createElement("link");
+    l.rel = "preconnect";
+    l.href = origin;
+    l.crossOrigin = "anonymous";
+    document.head.appendChild(l);
+  }
+  void loadScript(CASHFREE_JS); // Cashfree's checkout script (66 KB), cached for the click
+  void fetch("/api/checkout", { method: "GET", cache: "no-store" }).catch(() => {}); // wake the server (no cold start)
+}
+
 export function BuyButton({ type, paperId, subjectId, label, className, signedIn, returnTo }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [askPhone, setAskPhone] = useState(false);
   const [phone, setPhone] = useState("");
+  const [opening, setOpening] = useState(false);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(warmUp);
+    else setTimeout(warmUp, 800);
+  }, [signedIn]);
 
   async function confirm(body: Record<string, unknown>) {
     const v = await fetch("/api/checkout/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -64,6 +88,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       return;
     }
     setBusy(true);
+    setOpening(true);
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -75,6 +100,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
         setAskPhone(true);
         if (askPhone) setMsg({ ok: false, text: order.error });
         setBusy(false);
+        setOpening(false);
         return;
       }
       if (!res.ok) throw new Error(order.error || "Could not start payment");
@@ -83,7 +109,9 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       if (order.gateway === "cashfree") {
         if (!(await loadScript(CASHFREE_JS)) || !window.Cashfree) throw new Error("Could not load the payment window. Check your connection.");
         const cashfree = window.Cashfree({ mode: order.mode });
-        await cashfree.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: "_modal" });
+        const done = cashfree.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: "_modal" });
+        setTimeout(() => setOpening(false), 600); // Cashfree's window is now on screen
+        await done;
         // Whatever the popup reports, ask our server — it checks with Cashfree before unlocking anything.
         const { ok, out } = await confirm({ gateway: "cashfree", orderId: order.orderId });
         setBusy(false);
@@ -121,7 +149,9 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
         setMsg({ ok: false, text: "Payment failed. No money was taken — please try again." });
       });
       rz.open();
+      setOpening(false);
     } catch (e) {
+      setOpening(false);
       setBusy(false);
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Something went wrong" });
     }
@@ -147,13 +177,37 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
         </label>
       )}
       <button type="button" onClick={buy} disabled={busy || (askPhone && phone.length !== 10)} className={className ?? "btn btn-primary w-full"}>
-        {busy ? "Please wait…" : askPhone ? "Continue to payment" : label}
+        {busy ? (
+          <>
+            <Spinner /> {opening ? "Opening secure payment…" : "Complete payment in the window…"}
+          </>
+        ) : askPhone ? (
+          "Continue to payment"
+        ) : (
+          label
+        )}
       </button>
+      {opening && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/35 backdrop-blur-[2px]" role="status" aria-live="polite">
+          <div className="card flex items-center gap-3 px-6 py-4 text-sm font-medium">
+            <Spinner /> Opening secure payment… please don&apos;t close this page
+          </div>
+        </div>
+      )}
       {msg && (
         <p className={`mt-2 text-xs ${msg.ok ? "font-semibold text-teal" : "text-red-700"}`} role="status">
           {msg.text}
         </p>
       )}
     </div>
+  );
+}
+
+function Spinner() {
+  return (
+    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
   );
 }
