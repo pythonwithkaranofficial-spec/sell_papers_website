@@ -20,5 +20,11 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET is not set in this repository's Actions secrets"; exit 1; fi
-          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 10             -X POST -H "Authorization: Bearer $CRON_SECRET"             https://buycbsepapers.vercel.app/api/cron/payments
+          # Tolerate copy-paste mistakes: a "Value:" label, spaces or line breaks around the secret.
+          S=$(printf '%s' "$CRON_SECRET" | sed -E 's/^[[:space:]]*(Value|CRON_SECRET)[[:space:]]*[:=][[:space:]]*//' | tr -d '[:space:]')
+          if [ -z "$S" ]; then echo "CRON_SECRET is not set in this repository's Actions secrets"; exit 1; fi
+          # Fingerprint only (first 8 hex of SHA-256): safe to show, lets you compare with the expected one.
+          echo "Secret length: ${#S}  fingerprint: $(printf '%s' "$S" | sha256sum | cut -c1-8)"
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 10 \
+            -X POST -H "Authorization: Bearer $S" \
+            https://buycbsepapers.vercel.app/api/cron/payments
