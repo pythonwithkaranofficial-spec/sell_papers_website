@@ -194,10 +194,11 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
                 <p className="flex items-center gap-2">
                   <Icon name="refresh" className="h-4 w-4 text-gold" />
                   <span>
-                    Covered by our{" "}
+                    <strong className="font-semibold text-ink-soft">All sales are final</strong> — no refunds after successful payment (
                     <Link href="/refund-policy" className="underline underline-offset-2 hover:text-ink">
-                      refund policy
+                      policy
                     </Link>
+                    )
                   </span>
                 </p>
               </div>
@@ -213,7 +214,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
           <SectionTitle
             kicker={available > 0 ? `${available} of ${SETS_PER_SUBJECT} sets available` : "Sets are being prepared"}
             title="Choose individual sets"
-            text="Each set includes the question paper (Word) and the question paper with its answer key (PDF)."
+            text="Each set includes the question paper (Word) and the question paper with its answer key (PDF). Digital product — all sales are final, so please check the set number before you pay."
           />
           {ownedCount > 0 && (
             <Link href="/account" className="btn btn-outline">

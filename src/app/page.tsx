@@ -37,8 +37,12 @@ const faqs = [
     a: "Yes — the Word file is fully editable, so teachers can print them for class tests or adapt the layout. Please don't resell or redistribute the files.",
   },
   {
-    q: "Is my payment safe? What if something goes wrong?",
-    a: "Payments are processed by an RBI-authorised payment gateway; we never see your card or UPI details. If you are charged and your papers don't appear, or a file is unreadable and we can't replace it, you get a refund as per our refund policy.",
+    q: "Can I get a refund?",
+    a: "No — the papers are digital files delivered instantly, so all sales are final once the payment is successful, even if you have not downloaded them yet. Please check the class, subject and set before you pay. If there is a technical problem (charged but not delivered, charged twice, or a file that will not open), we fix it — and refund only if we cannot.",
+  },
+  {
+    q: "Is my payment safe?",
+    a: "Yes. Payments are processed by an RBI-authorised payment gateway; we never see your card or UPI details.",
   },
 ];
 
@@ -73,7 +77,7 @@ const process: { icon: IconName; title: string; text: string }[] = [
 
 const guarantees: { icon: IconName; title: string; text: string; href: string }[] = [
   { icon: "bolt", title: "Delivered instantly", text: "Your files unlock as soon as payment succeeds. If they don't appear within 15 minutes, we fix it.", href: "/delivery-policy" },
-  { icon: "refresh", title: "Fair refund policy", text: "Charged twice, papers not delivered, or a file we can't replace? You get your money back.", href: "/refund-policy" },
+  { icon: "refresh", title: "All sales final, problems fixed", text: "Digital products are non-refundable once paid. If a payment or file goes wrong, we fix it — or refund if we can't.", href: "/refund-policy" },
   { icon: "lock", title: "Private & secure", text: "Secure, RBI-authorised payment gateway. Your files are stored privately and only you can download them.", href: "/privacy" },
   { icon: "headset", title: "Real human support", text: "Questions about a paper or a payment? Write to us — we usually reply within one working day.", href: "/contact" },
 ];
@@ -369,7 +373,7 @@ export default async function Home() {
         <SectionTitle
           kicker="Simple, honest pricing"
           title="Pay once. Keep it forever."
-          text="No subscriptions and no hidden charges. Prices include all taxes."
+          text="No subscriptions and no hidden charges. Prices include all taxes. Digital products — all sales are final."
           center
         />
         <div className="mt-12 grid gap-6 md:grid-cols-2">

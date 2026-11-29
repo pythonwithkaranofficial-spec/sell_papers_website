@@ -162,6 +162,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       {askPhone && (
         <label className="mb-2 block text-left">
           <span className="text-xs font-semibold text-ink-soft">Mobile number (needed by the payment gateway, asked once)</span>
+          <span className="mt-0.5 block text-[11px] text-muted">Digital product: all sales are final — no refunds after successful payment.</span>
           <span className="mt-1 flex items-center overflow-hidden rounded-lg border border-line bg-white focus-within:border-ink">
             <span className="px-2 text-sm text-muted">+91</span>
             <input
