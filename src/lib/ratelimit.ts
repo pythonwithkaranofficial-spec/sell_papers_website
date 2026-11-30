@@ -19,6 +19,7 @@ export const LIMITS = {
   download: { name: "download", windowSeconds: 3600, max: 150 }, // paper downloads (a full bundle is 60 files)
   sample: { name: "sample", windowSeconds: 3600, max: 40 }, // free samples
   favourite: { name: "favourite", windowSeconds: 600, max: 60 }, // heart taps
+  feedback: { name: "feedback", windowSeconds: 3600, max: 20 }, // "why didn't you pay?" answers
 } satisfies Record<string, Limit>;
 
 /** Visitor's IP address, hashed (we never store raw IPs). */

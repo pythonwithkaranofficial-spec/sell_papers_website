@@ -6,6 +6,15 @@ import { REMINDERS_START, loadUnfinished } from "@/lib/unfinished";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
+const REASON: Record<string, string> = {
+  payment_failed: "Payment failed",
+  see_sample: "Wanted a sample first",
+  price: "Price too high",
+  later: "Will buy later",
+  help: "Needed help",
+  other: "Other",
+};
+
 const fmt = (iso: string) => new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
 /** Admin tab: people who started paying in the last 30 days but didn't finish. */
@@ -62,13 +71,14 @@ export async function UnfinishedCheckouts({ admin }: { admin: Admin }) {
                 <th className="p-3">Items</th>
                 <th className="p-3">Amount</th>
                 <th className="p-3">Status</th>
+                <th className="p-3">Why they left</th>
                 <th className="p-3">Reminder</th>
               </tr>
             </thead>
             <tbody>
               {checkouts.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-muted">
+                  <td colSpan={7} className="p-6 text-center text-muted">
                     No unfinished checkouts in the last 30 days.
                   </td>
                 </tr>
@@ -110,6 +120,7 @@ export async function UnfinishedCheckouts({ admin }: { admin: Admin }) {
                         <span className="chip bg-paper-deep text-muted">Not paid</span>
                       )}
                     </td>
+                    <td className="p-3 text-xs">{c.reason ? <span className="chip bg-gold-soft text-gold">{REASON[c.reason] ?? c.reason}</span> : <span className="text-muted">—</span>}</td>
                     <td className="whitespace-nowrap p-3 text-xs text-muted">{c.reminderSentAt ? `Sent ${fmt(c.reminderSentAt)}` : "—"}</td>
                   </tr>
                 );

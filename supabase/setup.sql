@@ -285,3 +285,18 @@ alter table public.orders add column if not exists reminder_sent_at timestamptz;
 
 -- Fast lookup of recent unpaid orders (admin "Unfinished checkouts" tab and the reminder job).
 create index if not exists orders_unfinished on public.orders (created_at desc) where status in ('created', 'failed');
+
+-- ------------------------------------------------------------------ checkout feedback (also in migrations/0007_checkout_feedback.sql)
+create table if not exists public.checkout_feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  gateway_order_id text not null,           -- Cashfree order id (single item) or cart checkout id
+  reason text not null check (reason in ('payment_failed', 'see_sample', 'price', 'later', 'help', 'other')),
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists checkout_feedback_order on public.checkout_feedback (gateway_order_id);
+
+alter table public.checkout_feedback enable row level security;  -- no policies on purpose: server only
+revoke all on public.checkout_feedback from anon, authenticated;
+grant all on public.checkout_feedback to service_role;

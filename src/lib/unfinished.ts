@@ -24,6 +24,8 @@ export type UnfinishedCheckout = {
   /** every item in it is owned now (they paid later, maybe in another order) */
   paidLater: boolean;
   reminderSentAt: string | null;
+  /** buyer's answer to "what happened?" after leaving the payment window (null if not answered) */
+  reason: string | null;
 };
 
 type Row = {
@@ -105,8 +107,15 @@ export async function loadUnfinished(admin: AdminClient, opts: { sinceDays?: num
         items: [item],
         paidLater: false,
         reminderSentAt: r.reminder_sent_at ?? null,
+        reason: null,
       });
     }
+  }
+  // Latest "what happened?" answer per checkout (table from migration 0007; skipped if it isn't there yet)
+  const gids = [...groups.keys()];
+  if (gids.length) {
+    const fb = await admin.from("checkout_feedback").select("gateway_order_id,reason,created_at").in("gateway_order_id", gids).order("created_at");
+    if (!fb.error) for (const f of fb.data ?? []) { const g = groups.get(f.gateway_order_id as string); if (g) g.reason = f.reason as string; }
   }
   const checkouts = [...groups.values()].map((g) => ({ ...g, paidLater: g.items.every((i) => i.owned) }));
   checkouts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

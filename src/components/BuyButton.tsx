@@ -1,7 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { addToCart } from "./cart-store";
 import { couponDiscount, useCoupon, type PricedItem } from "./Coupon";
+import { ExitSurvey, shouldAskExitSurvey } from "./ExitSurvey";
 
 type Props = {
   type: "paper" | "subject";
@@ -69,6 +71,7 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
   const [askPhone, setAskPhone] = useState(false);
   const [phone, setPhone] = useState("");
   const [opening, setOpening] = useState(false);
+  const [survey, setSurvey] = useState<string | null>(null); // order id of a payment the buyer left
 
   useEffect(() => {
     if (!signedIn) return;
@@ -131,7 +134,11 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
         setMsg({ ok: true, text: "Payment successful! Your papers are ready in My papers." });
         window.dispatchEvent(new Event("cbse-owned-changed")); // show "Owned" and download buttons straight away
         router.refresh();
-      } else setMsg({ ok: false, text: out.error || "Payment not completed." });
+      } else {
+        setMsg({ ok: false, text: out.error || "Payment not completed." });
+        // The buyer left without paying (not a server error): ask once, optionally, what happened.
+        if (out.status && shouldAskExitSurvey()) setSurvey(order.orderId);
+      }
     } catch (e) {
       setOpening(false);
       setBusy(false);
@@ -184,6 +191,26 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
             <Spinner /> Opening secure payment… please don&apos;t close this page
           </div>
         </div>
+      )}
+      {survey && (
+        <ExitSurvey
+          orderId={survey}
+          itemLabel={label.replace(/ · ₹[\d,]+$/, "")}
+          sampleSubjectId={subjectId ?? pricing?.subjectId}
+          onClose={() => setSurvey(null)}
+          onRetry={() => {
+            setSurvey(null);
+            void buy();
+          }}
+          onSaveForLater={
+            pricing
+              ? () => {
+                  addToCart(type === "paper" && paperId ? { kind: "paper", id: paperId, subjectId: pricing.subjectId } : { kind: "subject", id: pricing.subjectId, subjectId: pricing.subjectId });
+                  setSurvey(null);
+                }
+              : undefined
+          }
+        />
       )}
       {msg && (
         <p className={`mt-2 text-xs ${msg.ok ? "font-semibold text-teal" : "text-red-700"}`} role="status">

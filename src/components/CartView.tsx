@@ -8,6 +8,7 @@ import { formatINR } from "@/lib/site";
 import { CASHFREE_JS, Spinner, loadScript, warmUp } from "./BuyButton";
 import { addToCart, removeFromCart, useCart } from "./cart-store";
 import { CouponBox, useCoupon } from "./Coupon";
+import { ExitSurvey, shouldAskExitSurvey } from "./ExitSurvey";
 import { Icon } from "./Icon";
 import { SubjectCover } from "./SubjectCover";
 
@@ -31,6 +32,7 @@ export function CartView() {
   const [phone, setPhone] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [survey, setSurvey] = useState<{ orderId: string; label: string; subjectId?: string } | null>(null);
 
   // Links from reminder emails: /cart?add=s:<subject>,p:<paper>:<subject> puts those items back in the cart.
   useEffect(() => {
@@ -137,7 +139,12 @@ export function CartView() {
       await closed;
       // Whatever the popup says, ask our server — it checks with Cashfree before unlocking anything.
       const { ok, out } = await confirmPayment(order.orderId);
-      if (!ok) throw new Error(out.error || "Payment not completed.");
+      if (!ok) {
+        // Left without paying (not a server error): ask once, optionally, what happened.
+        if (out.status && shouldAskExitSurvey())
+          setSurvey({ orderId: order.orderId, label: paying.map((l) => l.title).join(", ").slice(0, 120), subjectId: paying[0]?.subjectId });
+        throw new Error(out.error || "Payment not completed.");
+      }
       removeFromCart(paying.map((l) => l.key));
       clearCoupon();
       setDone({ count: paying.length, total: order.amount });
@@ -281,6 +288,18 @@ export function CartView() {
         </div>
       </aside>
 
+      {survey && (
+        <ExitSurvey
+          orderId={survey.orderId}
+          itemLabel={survey.label}
+          sampleSubjectId={survey.subjectId}
+          onClose={() => setSurvey(null)}
+          onRetry={() => {
+            setSurvey(null);
+            void checkout();
+          }}
+        />
+      )}
       {opening && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/35 backdrop-blur-[2px]" role="status" aria-live="polite">
           <div className="card flex items-center gap-3 px-6 py-4 text-sm font-medium">
