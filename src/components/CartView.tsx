@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { subjectById } from "@/lib/catalog";
-import type { CartLine, CartQuote } from "@/lib/cart-shared";
+import { SUBJECTS, subjectById } from "@/lib/catalog";
+import { cartKey, type CartLine, type CartQuote } from "@/lib/cart-shared";
+import { isComboId } from "@/lib/combos";
+import { packLabel, parsePackId } from "@/lib/packs";
 import { formatINR } from "@/lib/site";
 import { CASHFREE_JS, Spinner, loadScript, warmUp } from "./BuyButton";
 import { addToCart, removeFromCart, useCart } from "./cart-store";
@@ -41,6 +43,13 @@ export function CartView() {
     if (!add) return;
     for (const part of add.split(",").slice(0, 60)) {
       const [k, id, subj] = part.split(":");
+      if (k === "k") {
+        const packIdStr = part.slice(2);
+        const ref = parsePackId(packIdStr);
+        if (ref && subjectById(ref.subjectId)) addToCart({ kind: "pack", id: packIdStr, subjectId: ref.subjectId });
+        continue;
+      }
+      if (k === "c" && isComboId(id ?? "")) { addToCart({ kind: "combo", id: id!, subjectId: "" }); continue; }
       if (k === "s" && subjectById(id ?? "")) addToCart({ kind: "subject", id: id!, subjectId: id! });
       else if (k === "p" && /^[0-9a-f-]{36}$/i.test(id ?? "") && subjectById(subj ?? "")) addToCart({ kind: "paper", id: id!, subjectId: subj! });
     }
@@ -162,9 +171,9 @@ export function CartView() {
       <section aria-label="Items in your cart">
         <ul className="card divide-y divide-line overflow-hidden">
           {cart.map((c) => {
-            const key = `${c.kind === "subject" ? "s" : "p"}:${c.id}`;
+            const key = cartKey(c);
             const line = lineFor.get(key);
-            return <Row key={key} line={line} subjectId={c.subjectId} kind={c.kind} itemKey={key} disabled={busy} />;
+            return <Row key={key} line={line} subjectId={c.subjectId} kind={c.kind} itemKey={key} itemId={c.id} disabled={busy} />;
           })}
         </ul>
         {blocked.length > 0 && (
@@ -311,25 +320,34 @@ export function CartView() {
   );
 }
 
-function Row({ line, subjectId, kind, itemKey, disabled }: { line?: CartLine; subjectId: string; kind: string; itemKey: string; disabled: boolean }) {
+function Row({ line, subjectId, kind, itemKey, itemId, disabled }: { line?: CartLine; subjectId: string; kind: string; itemKey: string; itemId: string; disabled: boolean }) {
   const subject = subjectById(subjectId);
   const ok = line?.status === "ok";
-  const href = subject ? `/classes/${subject.classLevel}/${subject.slug}` : "/papers";
+  const comboClass = kind === "combo" ? itemId.split("-")[1] : null; // "class-10-all" → "10"
+  const coverSubject = subject ?? (comboClass ? SUBJECTS.find((s) => s.classLevel === comboClass) : undefined);
+  const href = subject ? `/classes/${subject.classLevel}/${subject.slug}` : comboClass ? `/classes/${comboClass}` : "/papers";
   return (
     <li className={`flex gap-4 p-4 sm:p-5 ${line && !ok ? "bg-paper/60" : ""}`}>
       <Link href={href} className={`w-14 shrink-0 sm:w-16 ${line && !ok ? "opacity-50" : ""}`} tabIndex={-1} aria-hidden="true">
-        {subject ? <SubjectCover subject={subject} /> : <div className="cover bg-paper-deep" />}
+        {coverSubject ? <SubjectCover subject={coverSubject} /> : <div className="cover bg-paper-deep" />}
       </Link>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              {subject ? `Class ${subject.classLevel} · ${subject.code}` : "Practice paper"} · {kind === "subject" ? "Bundle" : "Single set"}
+              {subject ? `Class ${subject.classLevel} · ${subject.code}` : comboClass ? `Class ${comboClass}` : "Practice paper"} · {kind === "subject" ? "Bundle" : kind === "pack" ? `${parsePackId(itemId)?.size ?? ""}-set pack` : kind === "combo" ? "Combo" : "Single set"}
             </p>
             <Link href={href} className="mt-0.5 block font-semibold leading-snug hover:text-gold">
-              {line?.title ?? (subject ? (kind === "subject" ? `${subject.name} — all sets` : `${subject.name} set`) : "Loading…")}
+              {line?.title ??
+                (subject
+                  ? kind === "subject"
+                    ? `${subject.name} — all sets`
+                    : kind === "pack"
+                      ? `${subject.name} — ${packLabel(parsePackId(itemId) ?? { from: 0, to: 0 })}`
+                      : `${subject.name} set`
+                  : "Loading…")}
             </Link>
-            <p className="mt-0.5 text-xs text-muted">{kind === "subject" ? "Every set, Word + PDF with answer keys" : "Word file + PDF with answer key"}</p>
+            <p className="mt-0.5 text-xs text-muted">{kind === "subject" ? "Every set, Word + PDF with answer keys" : kind === "pack" ? `${parsePackId(itemId)?.size ?? ""} sets, each Word + PDF with answer key` : kind === "combo" ? "Every set of every subject in it, Word + PDF with answer keys" : "Word file + PDF with answer key"}</p>
           </div>
           <div className="shrink-0 text-right">
             {!line ? (

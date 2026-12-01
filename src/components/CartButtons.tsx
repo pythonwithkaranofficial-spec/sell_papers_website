@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cartKey } from "@/lib/cart-shared";
-import { addToCart, useCart, type StoredItem } from "./cart-store";
+import { addToCart, coveredBy, useCart, type StoredItem } from "./cart-store";
 import { Icon } from "./Icon";
 
 /** "Add to cart" for one set or a whole bundle. Each item can be in the cart only once. */
@@ -18,7 +18,8 @@ export function AddToCartButton({
 }) {
   const cart = useCart();
   const inCart = cart.some((i) => cartKey(i) === cartKey(item));
-  const coveredByBundle = item.kind === "paper" && cart.some((i) => i.kind === "subject" && i.id === item.subjectId);
+  const cover = coveredBy(cart, item);
+  const coveredByBundle = !!cover;
   const [full, setFull] = useState(false);
 
   if (inCart || coveredByBundle) {
@@ -26,10 +27,10 @@ export function AddToCartButton({
       <Link
         href="/cart"
         className={`${className} !border-teal/40 !bg-teal-soft !text-teal`}
-        title={coveredByBundle ? "This set is included in the bundle in your cart" : "Already in your cart"}
+        title={coveredByBundle ? `Included in the ${cover?.kind === "subject" ? "bundle" : cover?.kind === "combo" ? "combo" : "pack"} in your cart` : "Already in your cart"}
       >
         <Icon name="check" className="h-4 w-4" />
-        {compact ? "In cart" : coveredByBundle ? "In cart (bundle)" : "In cart — view"}
+        {compact ? "In cart" : coveredByBundle ? `In cart (${cover?.kind === "subject" ? "bundle" : cover?.kind === "combo" ? "combo" : "pack"})` : "In cart — view"}
       </Link>
     );
   }
@@ -38,8 +39,8 @@ export function AddToCartButton({
       type="button"
       className={className}
       onClick={() => setFull(addToCart(item).reason === "full")}
-      title={full ? "Your cart is full — check out first" : item.kind === "subject" ? "Add the whole bundle to your cart" : "Add this set to your cart"}
-      aria-label={item.kind === "subject" ? "Add bundle to cart" : "Add set to cart"}
+      title={full ? "Your cart is full — check out first" : item.kind === "subject" ? "Add the whole bundle to your cart" : item.kind === "pack" ? "Add this pack to your cart" : "Add this set to your cart"}
+      aria-label={item.kind === "subject" ? "Add bundle to cart" : item.kind === "pack" ? "Add pack to cart" : item.kind === "combo" ? "Add combo to cart" : "Add set to cart"}
     >
       <Icon name="cart" className="h-4 w-4" />
       {full ? "Cart full" : compact ? "Add" : "Add to cart"}
@@ -59,10 +60,14 @@ export function CartLink() {
       const d = (e as CustomEvent<{ kind: string; replaced: number }>).detail;
       setToast(
         d.replaced > 0
-          ? `Bundle added. ${d.replaced} single ${d.replaced === 1 ? "set was" : "sets were"} removed — the bundle already includes ${d.replaced === 1 ? "it" : "them"}.`
+          ? `${d.kind === "pack" ? "Pack" : d.kind === "combo" ? "Combo" : "Bundle"} added. ${d.replaced} ${d.replaced === 1 ? "item was" : "items were"} removed — the ${d.kind === "pack" ? "pack" : d.kind === "combo" ? "combo" : "bundle"} already includes ${d.replaced === 1 ? "it" : "them"}.`
           : d.kind === "subject"
             ? "Bundle added to your cart."
-            : "Set added to your cart.",
+            : d.kind === "pack"
+              ? "Pack added to your cart."
+              : d.kind === "combo"
+                ? "Combo added to your cart."
+                : "Set added to your cart.",
       );
       clearTimeout(timer);
       timer = setTimeout(() => setToast(null), 4000);

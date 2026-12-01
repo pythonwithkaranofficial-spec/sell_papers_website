@@ -16,6 +16,102 @@ function Result({ msg }: { msg: { ok: boolean; text: string } | null }) {
   return <p className={`mt-4 rounded-lg p-3 text-sm ${msg.ok ? "bg-teal-soft text-teal" : "bg-red-50 text-red-700"}`}>{msg.text}</p>;
 }
 
+/* ------------------------------------------------------------------ set pack prices */
+
+export type PackPriceRow = { size: number; price: number; compare: number; onSale: boolean };
+
+/** One price per pack size (5 / 10 / 15 sets), used for every subject. Values in paise. */
+export function PackPricing({ rows, setPrice, bundlePrice }: { rows: PackPriceRow[]; setPrice: number; bundlePrice: number }) {
+  const router = useRouter();
+  const [vals, setVals] = useState(rows.map((r) => ({ size: r.size, price: String(r.price / 100), compare: String(r.compare / 100), onSale: r.onSale })));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const per = (rupees: string, n: number) => (Number(rupees) > 0 ? `₹${(Number(rupees) / n).toFixed(2)} per set` : "");
+  async function save() {
+    setBusy(true); setMsg(null);
+    try {
+      const out = await call({ action: "pack-prices", packs: vals.map((v) => ({ size: v.size, price: Number(v.price), compare: Number(v.compare), onSale: v.onSale })) });
+      setMsg({ ok: true, text: String(out.message) }); router.refresh();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const input = "w-28 rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink";
+  return (
+    <div className="card mb-6 p-5">
+      <h3 className="font-display text-xl font-semibold">Set packs (all subjects)</h3>
+      <p className="mt-1 text-xs text-muted">
+        Packs of 5, 10 and 15 consecutive sets. Keep the price per set between a single set ({inr(setPrice)}) and the bundle ({inr(bundlePrice)} ÷ 30 ={" "}
+        ₹{(bundlePrice / 100 / 30).toFixed(2)}), falling as packs get bigger. &ldquo;Regular&rdquo; is the struck-through price.
+      </p>
+      <div className="mt-4 space-y-3">
+        {vals.map((v, i) => (
+          <div key={v.size} className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="w-28 font-semibold">{v.size}-set pack</span>
+            <label className="flex items-center gap-1">₹<input className={input} inputMode="numeric" value={v.price} onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? { ...y, price: e.target.value.replace(/[^\d]/g, "") } : y)))} /></label>
+            <label className="flex items-center gap-1 text-muted">regular ₹<input className={input} inputMode="numeric" value={v.compare} onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? { ...y, compare: e.target.value.replace(/[^\d]/g, "") } : y)))} /></label>
+            <span className="w-32 text-xs text-muted">{per(v.price, v.size)}</span>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={v.onSale} onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? { ...y, onSale: e.target.checked } : y)))} /> On sale</label>
+          </div>
+        ))}
+      </div>
+      <button className="btn btn-gold mt-4" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save pack prices"}</button>
+      <Result msg={msg} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ combos */
+
+export type ComboRow = { id: string; title: string; subjects: number; price: number; compare: number; onSale: boolean; bundlesTotal: number };
+
+/** Price of a whole-class combo (e.g. "All Class 10 subjects"). Values in paise. */
+export function ComboPricing({ combos }: { combos: ComboRow[] }) {
+  const router = useRouter();
+  const [vals, setVals] = useState(combos.map((c) => ({ id: c.id, price: String(c.price / 100), compare: String(c.compare / 100), onSale: c.onSale })));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(i: number) {
+    setBusy(true); setMsg(null);
+    try {
+      const v = vals[i];
+      const out = await call({ action: "combo-save", id: v.id, price: Number(v.price), compare: Number(v.compare), onSale: v.onSale });
+      setMsg({ ok: true, text: String(out.message) }); router.refresh();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const input = "w-32 rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink";
+  if (!combos.length) return null;
+  return (
+    <div className="card mb-6 p-5">
+      <h3 className="font-display text-xl font-semibold">Combos</h3>
+      <p className="mt-1 text-xs text-muted">
+        Every subject bundle of a class at one price. Owned subjects are taken off automatically. &ldquo;Regular&rdquo; is the struck-through price —
+        the honest choice is the total of the separate bundles.
+      </p>
+      <div className="mt-4 space-y-4">
+        {combos.map((c, i) => (
+          <div key={c.id} className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="w-52 font-semibold">
+              {c.title} <span className="block text-xs font-normal text-muted">{c.subjects} subjects · bundles total {inr(c.bundlesTotal)}</span>
+            </span>
+            <label className="flex items-center gap-1">₹<input className={input} inputMode="numeric" value={vals[i].price} onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? { ...y, price: e.target.value.replace(/[^\d]/g, "") } : y)))} /></label>
+            <label className="flex items-center gap-1 text-muted">regular ₹<input className={input} inputMode="numeric" value={vals[i].compare} onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? { ...y, compare: e.target.value.replace(/[^\d]/g, "") } : y)))} /></label>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={vals[i].onSale} onChange={(e) => setVals((x) => x.map((y, j) => (j === i ? { ...y, onSale: e.target.checked } : y)))} /> On sale</label>
+            <button className="btn btn-gold !py-2 text-sm" disabled={busy} onClick={() => save(i)}>{busy ? "Saving…" : "Save"}</button>
+          </div>
+        ))}
+      </div>
+      <Result msg={msg} />
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ bulk pricing */
 
 export type PriceRow = {

@@ -6,8 +6,10 @@ import { couponDiscount, useCoupon, type PricedItem } from "./Coupon";
 import { ExitSurvey, shouldAskExitSurvey } from "./ExitSurvey";
 
 type Props = {
-  type: "paper" | "subject";
+  type: "paper" | "subject" | "pack" | "combo";
   paperId?: string;
+  /** set pack id, e.g. "class-10-science:6-10" (type "pack"), or combo id, e.g. "class-10-all" (type "combo") */
+  packId?: string;
   subjectId?: string;
   label: string;
   className?: string;
@@ -62,7 +64,7 @@ export function warmUp() {
   void fetch("/api/checkout", { method: "GET", cache: "no-store" }).catch(() => {}); // wake the server (no cold start)
 }
 
-export function BuyButton({ type, paperId, subjectId, label, className, signedIn, returnTo, pricing }: Props) {
+export function BuyButton({ type, paperId, packId, subjectId, label, className, signedIn, returnTo, pricing }: Props) {
   const { coupon, clear: clearCoupon } = useCoupon();
   const discount = couponDiscount(coupon, pricing);
   const router = useRouter();
@@ -95,10 +97,15 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
     setBusy(true);
     setOpening(true);
     try {
-      const res = await fetch("/api/checkout", {
+      // Packs pay through the cart checkout (one payment that unlocks every set of the pack).
+      const res = await fetch(type === "pack" || type === "combo" ? "/api/cart/checkout" : "/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, paperId, subjectId, phone: askPhone ? phone : undefined, coupon: discount > 0 ? coupon?.code : undefined }),
+        body: JSON.stringify(
+          type === "pack" || type === "combo"
+            ? { items: [{ kind: type, id: packId }], phone: askPhone ? phone : undefined, coupon: discount > 0 ? coupon?.code : undefined }
+            : { type, paperId, subjectId, phone: askPhone ? phone : undefined, coupon: discount > 0 ? coupon?.code : undefined },
+        ),
       });
       if (res.status === 401) {
         // Signed out (pages are pre-built, so the button can't always know in advance): go and sign in first.
@@ -118,6 +125,11 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
       if (order.couponError) {
         clearCoupon();
         throw new Error(`${order.error} The coupon has been removed — you can buy at the normal price.`);
+      }
+      if (order.stale && order.quote) {
+        // A pack that can't be bought right now (e.g. some sets already owned): say exactly why.
+        const why = (order.quote.lines as { status: string; note: string | null }[]).find((l) => l.status !== "ok")?.note;
+        throw new Error(why || order.error || "This item can't be bought right now.");
       }
       if (!res.ok) throw new Error(order.error || "Could not start payment");
       setAskPhone(false);
@@ -205,7 +217,13 @@ export function BuyButton({ type, paperId, subjectId, label, className, signedIn
           onSaveForLater={
             pricing
               ? () => {
-                  addToCart(type === "paper" && paperId ? { kind: "paper", id: paperId, subjectId: pricing.subjectId } : { kind: "subject", id: pricing.subjectId, subjectId: pricing.subjectId });
+                  addToCart(
+                    (type === "pack" || type === "combo") && packId
+                      ? { kind: type, id: packId, subjectId: type === "combo" ? "" : pricing.subjectId }
+                      : type === "paper" && paperId
+                        ? { kind: "paper", id: paperId, subjectId: pricing.subjectId }
+                        : { kind: "subject", id: pricing.subjectId, subjectId: pricing.subjectId },
+                  );
                   setSurvey(null);
                 }
               : undefined

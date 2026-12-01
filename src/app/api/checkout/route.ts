@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { setTitle, subjectById } from "@/lib/catalog";
 import { cashfreeCustomerId, cashfreeMode, createCashfreeOrder, normalisePhone } from "@/lib/cashfree";
 import { applyCoupon } from "@/lib/coupons";
+import { completionPrice } from "@/lib/packs";
+import { SETS_PER_SUBJECT } from "@/lib/site";
 import { activeGateway } from "@/lib/gateway";
 import { LIMITS, allow, ipKey, tooMany } from "@/lib/ratelimit";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -36,7 +38,7 @@ export async function POST(req: Request) {
     isPaper
       ? admin.from("papers").select("id,subject_id,set_no,price_paise,is_published,paper_files(kind)").eq("id", body.paperId!).maybeSingle()
       : admin.from("subjects").select("id,name,class_level,bundle_price_paise,is_bundle_on_sale").eq("id", body.subjectId!).maybeSingle(),
-    admin.from("purchases").select("paper_id,subject_id").eq("user_id", user.id),
+    admin.from("purchases").select("paper_id,subject_id,papers(subject_id)").eq("user_id", user.id),
     gateway === "cashfree" ? admin.from("profiles").select("phone,full_name").eq("id", user.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const owned = ownedRes.data ?? [];
@@ -57,7 +59,12 @@ export async function POST(req: Request) {
     const subj = itemRes.data as { id: string; name: string; class_level: string; bundle_price_paise: number; is_bundle_on_sale: boolean } | null;
     if (!subj || !subj.is_bundle_on_sale) return NextResponse.json({ error: "Bundle not available." }, { status: 404 });
     if (owned.some((o) => o.subject_id === subj.id)) return NextResponse.json({ error: "You already own this bundle." }, { status: 409 });
-    amount = subj.bundle_price_paise;
+    // Complete-your-bundle: single sets already owned in this subject are taken off, at the bundle's rate per set.
+    const have = Math.min(
+      SETS_PER_SUBJECT - 1,
+      (owned as unknown as { paper_id: string | null; papers?: { subject_id: string } | null }[]).filter((o) => o.paper_id && o.papers?.subject_id === subj.id).length,
+    );
+    amount = completionPrice(subj.bundle_price_paise, SETS_PER_SUBJECT, have);
     itemSubjectId = subj.id;
     description = `Class ${subj.class_level} ${subjectById(subj.id)?.name ?? subj.name} — all sets`;
     Object.assign(row, { item_type: "subject", subject_id: subj.id });

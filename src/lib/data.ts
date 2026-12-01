@@ -1,6 +1,8 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { SET_NUMBERS, SUBJECTS, setTitle, subjectById, type FileKind, type Subject } from "./catalog";
+import { DEFAULT_COMBOS, type Combo } from "./combos";
+import { DEFAULT_PACK_PRICES, type PackPrice } from "./packs";
 import { defaultPrices } from "./site";
 import { isSupabaseConfigured } from "./supabase/env";
 import { createPublicClient } from "./supabase/public";
@@ -71,6 +73,55 @@ const getCatalog = unstable_cache(
   ["catalog-v1"],
   { revalidate: 60, tags: [CATALOG_TAG] },
 );
+
+/** Pack prices (5 / 10 / 15 sets), cached with the catalogue. Falls back to the defaults if the table isn't there yet. */
+const getPackPricesCached = unstable_cache(
+  async (): Promise<PackPrice[]> => {
+    const { data, error } = await createPublicClient().from("pack_prices").select("size,price_paise,compare_paise,is_on_sale");
+    if (error) return DEFAULT_PACK_PRICES;
+    return DEFAULT_PACK_PRICES.map((d) => {
+      const r = (data ?? []).find((x) => x.size === d.size);
+      return r ? { size: d.size, pricePaise: r.price_paise as number, comparePaise: r.compare_paise as number, onSale: Boolean(r.is_on_sale) } : d;
+    });
+  },
+  ["pack-prices-v1"],
+  { revalidate: 60, tags: [CATALOG_TAG] },
+);
+export async function getPackPrices(): Promise<PackPrice[]> {
+  if (!isSupabaseConfigured) return DEFAULT_PACK_PRICES;
+  try {
+    return await getPackPricesCached();
+  } catch {
+    return DEFAULT_PACK_PRICES;
+  }
+}
+
+/** Combos (e.g. "All Class 10 subjects"), cached with the catalogue. Defaults if the table isn't there yet. */
+const getCombosCached = unstable_cache(
+  async (): Promise<Combo[]> => {
+    const { data, error } = await createPublicClient().from("combos").select("id,title,class_level,subject_ids,price_paise,compare_paise,is_on_sale");
+    if (error) return DEFAULT_COMBOS;
+    return (data ?? []).map((r) => ({
+      id: r.id as string,
+      title: r.title as string,
+      classLevel: r.class_level as "10" | "12",
+      subjectIds: ((r.subject_ids as string[] | null) ?? []).filter((id) => subjectById(id)),
+      pricePaise: r.price_paise as number,
+      comparePaise: r.compare_paise as number,
+      onSale: Boolean(r.is_on_sale),
+    }));
+  },
+  ["combos-v1"],
+  { revalidate: 60, tags: [CATALOG_TAG] },
+);
+export async function getCombos(): Promise<Combo[]> {
+  if (!isSupabaseConfigured) return DEFAULT_COMBOS;
+  try {
+    return await getCombosCached();
+  } catch {
+    return DEFAULT_COMBOS;
+  }
+}
 
 async function loadCatalog() {
   if (!isSupabaseConfigured) return null;

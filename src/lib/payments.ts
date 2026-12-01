@@ -1,6 +1,8 @@
 import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { setTitle, subjectById } from "./catalog";
+import { loadCombos } from "./cart";
+import { groupTitle } from "./combos";
 import { cashfreeMode, getCashfreePayments, getCashfreeRefunds, isCashfreeConfigured } from "./cashfree";
 import { activeGateway } from "./gateway";
 import { createAdminClient } from "./supabase/server";
@@ -44,21 +46,21 @@ async function getCashfreeReport(admin: AdminClient, users: User[], maxOrders = 
   if (!isCashfreeConfigured) return { configured: false as const };
   type Row = {
     razorpay_order_id: string | null; checkout_id?: string | null; user_id: string; item_type: string; subject_id: string | null; status: string;
-    amount_paise: number; created_at: string; papers: unknown;
+    amount_paise: number; created_at: string; papers: unknown; pack_id?: string | null;
   };
   const cols = "razorpay_order_id,user_id,item_type,subject_id,status,amount_paise,created_at,papers(set_no,subject_id)";
   // Single-item orders (razorpay_order_id) and cart orders (checkout_id). Falls back if the cart columns aren't added yet.
-  let res = await admin
-    .from("orders")
-    .select(`${cols},checkout_id`)
-    .or("razorpay_order_id.not.is.null,checkout_id.not.is.null")
-    .order("created_at", { ascending: false })
-    .limit(maxOrders * 4);
+  const recent = (extra: string) =>
+    admin.from("orders").select(`${cols}${extra}`).or("razorpay_order_id.not.is.null,checkout_id.not.is.null").order("created_at", { ascending: false }).limit(maxOrders * 8);
+  let res = await recent(",checkout_id,pack_id");
+  if (res.error && /pack_id/.test(res.error.message)) res = (await recent(",checkout_id")) as typeof res; // migration 0009 not run yet
   if (res.error && /checkout_id/.test(res.error.message))
     res = (await admin.from("orders").select(cols).not("razorpay_order_id", "is", null).order("created_at", { ascending: false }).limit(maxOrders)) as typeof res;
   const { data, error } = res;
   if (error) return { configured: true as const, error: error.message };
+  const combos = await loadCombos(admin);
   const describeRow = (o: Row) => {
+    if (o.pack_id) return groupTitle(o.pack_id, combos); // a set pack or combo: one name for all its rows
     const pp = o.papers as { set_no: number; subject_id: string } | null;
     const subj = subjectById(o.subject_id ?? pp?.subject_id ?? "");
     if (o.item_type === "subject") return `${subj?.name ?? o.subject_id} — all 30 sets`;
@@ -67,13 +69,14 @@ async function getCashfreeReport(admin: AdminClient, users: User[], maxOrders = 
   // One entry per Cashfree order: a cart groups all of its items.
   type Group = { razorpay_order_id: string; user_id: string; status: string; amount_paise: number; created_at: string; items: string[] };
   const groups = new Map<string, Group>();
-  for (const o of (data ?? []) as Row[]) {
+  for (const o of (data ?? []) as unknown as Row[]) {
     const id = o.razorpay_order_id ?? o.checkout_id;
     if (!id) continue;
     const g = groups.get(id);
     if (g) {
       g.amount_paise += o.amount_paise;
-      g.items.push(describeRow(o));
+      const label = describeRow(o);
+      if (!(o.pack_id && g.items.includes(label))) g.items.push(label);
       if (o.status === "paid") g.status = "paid";
     } else {
       if (groups.size >= maxOrders) continue;

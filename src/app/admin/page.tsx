@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { AdminSetRow, AdminSubjectPrice } from "@/components/AdminControls";
 import { CouponManager, type CouponRow } from "@/components/AdminCoupons";
 import { UnfinishedCheckouts } from "@/components/AdminUnfinished";
-import { AccessManager, AdminManager, BulkPricing, type PriceRow } from "@/components/AdminTools";
+import { AccessManager, AdminManager, BulkPricing, ComboPricing, PackPricing, type PriceRow } from "@/components/AdminTools";
+import { loadCombos, loadPackPrices } from "@/lib/cart";
 import { couponStatus, summary as couponSummary, type Coupon } from "@/lib/coupons";
 import { isOwner, listAllUsers, ownerEmails } from "@/lib/admin";
 import { CLASSES, SUBJECTS, setTitle, subjectById, subjectsFor } from "@/lib/catalog";
@@ -502,9 +503,11 @@ async function Coupons({ admin }: { admin: Admin }) {
 /* ------------------------------------------------------------------ prices */
 
 async function Prices({ admin }: { admin: Admin }) {
-  const [{ data: subjects }, { data: papers }] = await Promise.all([
+  const [{ data: subjects }, { data: papers }, packs, combos] = await Promise.all([
     admin.from("subjects").select("id,bundle_price_paise,is_bundle_on_sale"),
     admin.from("papers").select("subject_id,price_paise,is_published,paper_files(kind)").limit(5000),
+    loadPackPrices(admin),
+    loadCombos(admin),
   ]);
   const rows: PriceRow[] = SUBJECTS.map((s) => {
     const sub = (subjects ?? []).find((x) => x.id === s.id);
@@ -530,6 +533,17 @@ async function Prices({ admin }: { admin: Admin }) {
         Tick one, several or all subjects, then change their prices together. Changes show on the website immediately. For a single set&apos;s
         price, use <Link href="/admin?tab=papers" className="font-semibold underline">Papers &amp; files</Link>.
       </p>
+      <ComboPricing
+        combos={combos.map((c) => ({
+          id: c.id, title: c.title, subjects: c.subjectIds.length, price: c.pricePaise, compare: c.comparePaise, onSale: c.onSale,
+          bundlesTotal: c.subjectIds.reduce((n, id) => n + ((subjects ?? []).find((s) => s.id === id)?.bundle_price_paise as number ?? 0), 0),
+        }))}
+      />
+      <PackPricing
+        rows={packs.map((p) => ({ size: p.size, price: p.pricePaise, compare: p.comparePaise, onSale: p.onSale }))}
+        setPrice={Math.min(...rows.map((r) => r.minSet).filter((x) => x > 0), 2900)}
+        bundlePrice={Math.min(...rows.map((r) => r.bundle).filter((x) => x > 0), 79900)}
+      />
       <BulkPricing rows={rows} />
     </>
   );

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CouponBox, CouponProvider } from "@/components/Coupon";
 import { OwnershipProvider } from "@/components/Ownership";
+import { ComboBanner } from "@/components/ComboBanner";
+import { SetPacks } from "@/components/SetPacks";
 import { BundleActions, OwnedSetsLink, SetCard } from "@/components/SubjectActions";
 import { FavouriteButton } from "@/components/FavouriteButton";
 import { FileBadge } from "@/components/FileBadge";
@@ -12,7 +14,7 @@ import { Availability, ProductCard, bundleSaving } from "@/components/ProductCar
 import { SubjectCover } from "@/components/SubjectCover";
 import { Faq, PaymentMethods, SectionTitle } from "@/components/Trust";
 import { FILE_KINDS, SUBJECTS, classRoman, findSubject, subjectsFor } from "@/lib/catalog";
-import { getCatalogSummary, getSubjectDetail } from "@/lib/data";
+import { getCatalogSummary, getCombos, getPackPrices, getSubjectDetail } from "@/lib/data";
 import { SET_COMPARE_PAISE, BUNDLE_COMPARE_PAISE, formatINR, SETS_PER_SUBJECT, site } from "@/lib/site";
 
 // Pre-built and refreshed every minute (and straight after admin changes), so subject pages open instantly.
@@ -37,7 +39,9 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
   const { level, subject: slug } = await params;
   const subject = findSubject(level, slug);
   if (!subject) notFound();
-  const [detail, summary] = await Promise.all([getSubjectDetail(subject, null), getCatalogSummary()]);
+  const [detail, summary, packPrices, combos] = await Promise.all([getSubjectDetail(subject, null), getCatalogSummary(), getPackPrices(), getCombos()]);
+  const classCombo = combos.find((c) => c.onSale && c.subjectIds.includes(subject.id));
+  const cheapestPack = packPrices.filter((p) => p.onSale).sort((a, b) => a.pricePaise - b.pricePaise)[0];
   const available = detail.sets.filter((s) => s.published).length;
   const path = `/classes/${level}/${slug}`;
   const hindi = subject.language === "hi" ? "font-[family-name:var(--font-hindi)]" : "";
@@ -147,7 +151,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
             </div>
 
             {/* buy box */}
-            <aside className="card p-6 lg:sticky lg:top-24">
+            <aside id="top-bundle" className="card scroll-mt-24 p-6 lg:sticky lg:top-24">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold">Complete subject bundle</p>
                 {save > 0 && <span className="chip bg-gold-soft text-gold">Save {save}%</span>}
@@ -191,6 +195,11 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
                 {setPrice < SET_COMPARE_PAISE && <span className="font-normal text-muted line-through">{formatINR(SET_COMPARE_PAISE)}</span>}{" "}
                 {formatINR(setPrice)} ↓
               </Link>
+              {detail.live && available > 0 && cheapestPack && (
+                <Link href="#packs" className="mt-1.5 block text-center text-sm font-semibold text-gold hover:underline">
+                  Or save with {cheapestPack.size}-set packs from {formatINR(cheapestPack.pricePaise)} ↓
+                </Link>
+              )}
               {detail.live && available > 0 && (
                 <a
                   href={`/api/sample?subject=${subject.id}`}
@@ -221,6 +230,28 @@ export default async function SubjectPage({ params }: { params: Promise<{ level:
           </div>
         </div>
       </section>
+
+      {/* ---------------- set packs ---------------- */}
+      {detail.live && available > 0 && (
+        <SetPacks
+          subjectId={subject.id}
+          classLevel={subject.classLevel}
+          subjectName={subject.name}
+          sets={detail.sets.map((s) => ({ setNo: s.setNo, paperId: s.paperId, published: s.published }))}
+          prices={packPrices}
+          setPricePaise={setPrice}
+          setComparePaise={SET_COMPARE_PAISE}
+          bundlePricePaise={detail.bundlePricePaise}
+          bundleComparePaise={BUNDLE_COMPARE_PAISE}
+          returnTo={path}
+        />
+      )}
+
+      {classCombo && (
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <ComboBanner combo={classCombo} ready returnTo={path} compact />
+        </div>
+      )}
 
       {/* ---------------- sets ---------------- */}
       <section id="sets" className="mx-auto max-w-6xl scroll-mt-20 px-4 pt-16 sm:px-6">

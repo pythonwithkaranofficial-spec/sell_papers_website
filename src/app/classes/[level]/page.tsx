@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ComboBanner } from "@/components/ComboBanner";
 import { Icon } from "@/components/Icon";
 import { ProductCard } from "@/components/ProductCard";
 import { SubjectCover } from "@/components/SubjectCover";
 import { TrustBar } from "@/components/Trust";
 import { CLASSES, subjectsFor, type ClassLevel } from "@/lib/catalog";
-import { getCatalogSummary } from "@/lib/data";
+import { getCatalogSummary, getCombos } from "@/lib/data";
 import { SETS_PER_SUBJECT, site } from "@/lib/site";
 
 // Rebuilt at most once a minute and served from the cache in between, so it opens instantly.
@@ -29,7 +30,9 @@ export default async function ClassPage({ params }: { params: Promise<{ level: s
   const cls = CLASSES.find((c) => c.level === level);
   if (!cls) notFound();
   const subjects = subjectsFor(level as ClassLevel);
-  const summary = await getCatalogSummary();
+  const [summary, combos] = await Promise.all([getCatalogSummary(), getCombos()]);
+  const combo = combos.find((c) => c.classLevel === level && c.onSale);
+  const comboReady = !!combo && combo.subjectIds.every((id) => summary[id]?.available > 0 && summary[id]?.bundleOnSale);
   const streams = [...new Set(subjects.map((s) => s.stream))];
   const ready = subjects.reduce((n, s) => n + summary[s.id].available, 0);
 
@@ -80,6 +83,7 @@ export default async function ClassPage({ params }: { params: Promise<{ level: s
       <TrustBar className="!border-t-0" />
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        {combo && <ComboBanner combo={combo} ready={comboReady} returnTo={`/classes/${level}`} />}
         {streams.map((stream) => (
           <section key={stream} id={stream.toLowerCase().replace(/\s+/g, "-")} className="scroll-mt-20 pt-14">
             <div className="flex items-center gap-3">

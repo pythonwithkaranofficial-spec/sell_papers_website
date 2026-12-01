@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { FILE_KINDS } from "@/lib/catalog";
 import type { SetInfo } from "@/lib/data";
-import { SET_COMPARE_PAISE, formatINR } from "@/lib/site";
+import { completionPrice } from "@/lib/packs";
+import { SET_COMPARE_PAISE, SETS_PER_SUBJECT, formatINR } from "@/lib/site";
 import { BuyButton } from "./BuyButton";
 import { AddToCartButton } from "./CartButtons";
 import { CouponBox } from "./Coupon";
@@ -41,16 +42,26 @@ export function BundleActions({
       </button>
     );
   }
+  // Complete-your-bundle: single sets already owned are taken off at the bundle's rate per set.
+  const have = Math.min(SETS_PER_SUBJECT - 1, own.papers.size);
+  const pay = completionPrice(bundlePricePaise, SETS_PER_SUBJECT, have);
   return (
     <>
+      {have > 0 && (
+        <p className="mb-3 rounded-xl bg-teal-soft px-3 py-2 text-xs font-medium text-teal">
+          You already own {have} {have === 1 ? "set" : "sets"} — complete the bundle for just {formatINR(pay)}{" "}
+          <span className="font-normal line-through opacity-70">{formatINR(bundlePricePaise)}</span> (the other {SETS_PER_SUBJECT - have} sets, plus any
+          added later).
+        </p>
+      )}
       <BuyButton
         type="subject"
         subjectId={subjectId}
-        label={priceLabel}
+        label={have > 0 ? `Complete bundle · ${formatINR(pay)}` : priceLabel}
         className="btn btn-gold btn-lg w-full"
         signedIn={own.signedIn !== false}
         returnTo={returnTo}
-        pricing={{ kind: "subject", subjectId, classLevel, basePaise: bundlePricePaise }}
+        pricing={{ kind: "subject", subjectId, classLevel, basePaise: pay }}
       />
       <AddToCartButton item={{ kind: "subject", id: subjectId, subjectId }} className="btn btn-outline mt-2 w-full" />
       <CouponBox className="mt-3" />
@@ -139,7 +150,7 @@ export function SetCard({ set, returnTo, subjectId, classLevel }: { set: SetInfo
               returnTo={returnTo}
               pricing={{ kind: "paper", subjectId, classLevel, basePaise: set.pricePaise }}
             />
-            <AddToCartButton item={{ kind: "paper", id: set.paperId, subjectId }} className="btn btn-outline !px-3 text-sm" compact />
+            <AddToCartButton item={{ kind: "paper", id: set.paperId, subjectId, setNo: set.setNo }} className="btn btn-outline !px-3 text-sm" compact />
           </div>
         ) : (
           <button className="btn btn-outline w-full text-sm" disabled>

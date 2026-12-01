@@ -21,6 +21,8 @@ const KINDS = ["docx", "pdf", "answer_key"] as const;
 //   { action: "coupon-save", id?, code, discountType, discountValue, appliesTo, classLevel?, subjectIds?, minAmount?, maxUses?, startsAt?, endsAt?, description? }
 //   { action: "coupon-toggle", id, isActive } / { action: "coupon-delete", id }
 //   { action: "customer", email }  -> that customer's purchases
+//   { action: "pack-prices", packs: [{ size, price, compare, onSale }] }  (rupees)
+//   { action: "combo-save", id, price, compare, onSale }  (rupees)
 export async function POST(req: Request) {
   const user = await getUser();
   if (!(await isAdmin(user))) return NextResponse.json({ error: "Admins only." }, { status: 403 });
@@ -35,7 +37,7 @@ export async function POST(req: Request) {
   return res;
 }
 
-const CATALOG_CHANGES = new Set(["file-uploaded", "delete-file", "update-paper", "update-subject", "bulk-prices"]);
+const CATALOG_CHANGES = new Set(["file-uploaded", "delete-file", "update-paper", "update-subject", "bulk-prices", "pack-prices", "combo-save"]);
 const VALID_SUBJECTS = new Set(SUBJECTS.map((s) => s.id));
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
@@ -116,6 +118,41 @@ async function handle(
       if (b.bundleOnSale !== undefined) patch.is_bundle_on_sale = Boolean(b.bundleOnSale);
       const { error } = await admin.from("subjects").update(patch).eq("id", String(b.subjectId));
       return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true });
+    }
+    case "combo-save": {
+      // { id, price, compare, onSale } in rupees — e.g. the "All Class 10 subjects" combo
+      const id = String(b.id || "");
+      if (!/^class-(10|12)-[a-z0-9-]{2,40}$/.test(id)) return bad("Unknown combo.");
+      const price = Math.round(Number(b.price) * 100), compare = Math.round(Number(b.compare) * 100);
+      if (!Number.isFinite(price) || price < 100 || price > 100000000) return bad("Enter a valid combo price.");
+      if (!Number.isFinite(compare) || compare < 0 || compare > 100000000) return bad("Enter a valid regular price.");
+      const { data, error } = await admin
+        .from("combos")
+        .update({ price_paise: price, compare_paise: compare, is_on_sale: b.onSale !== false, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select("id");
+      if (error)
+        return bad(/relation|does not exist|schema cache/i.test(error.message) ? "Run supabase/migrations/0009_combos.sql in Supabase first." : error.message, 500);
+      if (!data?.length) return bad("Combo not found — run supabase/migrations/0009_combos.sql first.", 404);
+      return NextResponse.json({ ok: true, message: "Combo price saved — the website shows it now." });
+    }
+    case "pack-prices": {
+      // { packs: [{ size: 5|10|15, price, compare, onSale }] } in rupees
+      const list = Array.isArray(b.packs) ? (b.packs as Record<string, unknown>[]) : [];
+      const rows = [];
+      for (const p of list) {
+        const size = Number(p.size);
+        if (![5, 10, 15].includes(size)) return bad("Unknown pack size.");
+        const price = Math.round(Number(p.price) * 100), compare = Math.round(Number(p.compare) * 100);
+        if (!Number.isFinite(price) || price < 100 || price > 10000000) return bad(`Enter a valid price for the ${size}-set pack.`);
+        if (!Number.isFinite(compare) || compare < 0 || compare > 10000000) return bad(`Enter a valid regular price for the ${size}-set pack.`);
+        rows.push({ size, price_paise: price, compare_paise: compare, is_on_sale: p.onSale !== false, updated_at: new Date().toISOString() });
+      }
+      if (!rows.length) return bad("Nothing to save.");
+      const { error } = await admin.from("pack_prices").upsert(rows, { onConflict: "size" });
+      if (error)
+        return bad(/relation|does not exist|schema cache/i.test(error.message) ? "Run supabase/migrations/0008_set_packs.sql in Supabase first." : error.message, 500);
+      return NextResponse.json({ ok: true, message: "Pack prices saved — the website shows them now." });
     }
     case "bulk-prices": {
       const ids = (Array.isArray(b.subjectIds) ? b.subjectIds : []).map(String).filter((id) => VALID_SUBJECTS.has(id));

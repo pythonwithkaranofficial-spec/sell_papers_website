@@ -8,7 +8,19 @@ const noStore = { "Cache-Control": "private, no-store" };
 // GET /api/owned?subject=<id> → is the visitor signed in, and what of this subject do they own?
 // Lets subject pages be pre-built (instant) while "Owned" badges and download buttons fill in afterwards.
 export async function GET(req: Request) {
-  const subjectId = new URL(req.url).searchParams.get("subject") || "";
+  const url = new URL(req.url);
+  const many = url.searchParams.get("subjects");
+  if (many !== null) {
+    // combo banner: which of these subject bundles does the visitor own?
+    const ids = many.split(",").filter((id) => subjectById(id)).slice(0, 30);
+    if (!isSupabaseConfigured) return NextResponse.json({ signedIn: false, ownsSubjects: [] }, { headers: noStore });
+    const user = await getUser();
+    if (!user) return NextResponse.json({ signedIn: false, ownsSubjects: [] }, { headers: noStore });
+    const supabase = await createClient();
+    const { data } = await supabase.from("purchases").select("subject_id").eq("user_id", user.id).in("subject_id", ids);
+    return NextResponse.json({ signedIn: true, ownsSubjects: (data ?? []).map((r) => r.subject_id as string) }, { headers: noStore });
+  }
+  const subjectId = url.searchParams.get("subject") || "";
   if (!subjectById(subjectId)) return NextResponse.json({ error: "Unknown subject." }, { status: 400 });
   if (!isSupabaseConfigured) return NextResponse.json({ signedIn: false, ownsBundle: false, papers: [] }, { headers: noStore });
   const user = await getUser();

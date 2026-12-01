@@ -1,6 +1,8 @@
 import "server-only";
 import { setTitle, subjectById } from "./catalog";
+import { groupTitle } from "./combos";
 import { isEmailConfigured, sendEmail } from "./email";
+import { parsePackId } from "./packs";
 import { SETS_PER_SUBJECT, formatINR, site } from "./site";
 import { createAdminClient } from "./supabase/server";
 
@@ -12,7 +14,7 @@ const REMIND_AFTER_MS = 2 * 60 * 60 * 1000; // wait 2 hours: many buyers come ba
 const REMIND_WITHIN_MS = 3 * 24 * 60 * 60 * 1000; // never remind about attempts older than 3 days
 const ONE_REMINDER_PER_MS = 7 * 24 * 60 * 60 * 1000; // at most one reminder email per person per week
 
-export type UnfinishedItem = { kind: "paper" | "subject"; id: string; subjectId: string; label: string; href: string; owned: boolean };
+export type UnfinishedItem = { kind: "paper" | "subject" | "pack" | "combo"; id: string; subjectId: string; label: string; href: string; owned: boolean };
 export type UnfinishedCheckout = {
   gid: string;
   userId: string;
@@ -40,6 +42,7 @@ type Row = {
   razorpay_order_id: string | null;
   checkout_id?: string | null;
   reminder_sent_at?: string | null;
+  pack_id?: string | null;
   papers: { set_no: number; subject_id: string } | null;
 };
 
@@ -52,7 +55,8 @@ export async function loadUnfinished(admin: AdminClient, opts: { sinceDays?: num
     if (opts.userIds) q = q.in("user_id", opts.userIds);
     return q;
   };
-  let res = await run(",checkout_id,reminder_sent_at");
+  let res = await run(",checkout_id,reminder_sent_at,pack_id");
+  if (res.error && /pack_id/.test(res.error.message)) res = await run(",checkout_id,reminder_sent_at"); // migration 0009 not run yet
   const columnsReady = !res.error;
   if (res.error) res = await run(",checkout_id"); // migration 0006 not run yet
   if (res.error) return { columnsReady: false, checkouts: [] as UnfinishedCheckout[], error: res.error.message };
@@ -89,6 +93,27 @@ export async function loadUnfinished(admin: AdminClient, opts: { sinceDays?: num
             href,
             owned: ownsPaper.has(`${r.user_id}|${r.paper_id}`) || ownsSubject.has(`${r.user_id}|${subjectId}`),
           };
+    // Rows of one set pack or combo show as a single item (owned only if every part is owned).
+    if (r.pack_id) {
+      const pk = parsePackId(r.pack_id);
+      const grouped: UnfinishedItem = {
+        kind: pk ? "pack" : "combo",
+        id: r.pack_id,
+        subjectId: pk?.subjectId ?? "",
+        label: groupTitle(r.pack_id),
+        href: pk ? href : `/classes/${r.pack_id.split("-")[1] ?? ""}`,
+        owned: item.owned,
+      };
+      const g0 = groups.get(gid);
+      const existing = g0?.items.find((i) => i.id === r.pack_id);
+      if (existing) {
+        existing.owned = existing.owned && item.owned;
+        g0!.orderIds.push(r.id);
+        g0!.amountPaise += r.amount_paise;
+        continue;
+      }
+      Object.assign(item, grouped);
+    }
     const g = groups.get(gid);
     if (g) {
       g.orderIds.push(r.id);
@@ -194,7 +219,9 @@ export async function sendCheckoutReminders(opts: { max?: number } = {}) {
       continue;
     }
     const first = ((profile?.full_name as string | null) || "").split(" ")[0];
-    const add = final.map((i) => (i.kind === "subject" ? `s:${i.id}` : `p:${i.id}:${i.subjectId}`)).join(",");
+    const add = final
+      .map((i) => (i.kind === "subject" ? `s:${i.id}` : i.kind === "pack" ? `k:${i.id}` : i.kind === "combo" ? `c:${i.id}` : `p:${i.id}:${i.subjectId}`))
+      .join(",");
     const cartUrl = `${site.url}/cart?add=${encodeURIComponent(add)}`;
     const total = list.reduce((n, c) => n + c.amountPaise, 0);
 

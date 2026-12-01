@@ -1,9 +1,11 @@
 // Cart types shared by the browser and the server (no secrets, no server imports).
+import { isComboId } from "./combos";
+import { parsePackId } from "./packs";
 
 /** What the browser keeps in the cart: just the item, never a price. */
-export type CartItem = { kind: "paper" | "subject"; id: string };
+export type CartItem = { kind: "paper" | "subject" | "pack" | "combo"; id: string };
 
-export const cartKey = (i: { kind: string; id: string }) => `${i.kind === "subject" ? "s" : "p"}:${i.id}`;
+export const cartKey = (i: { kind: string; id: string }) => `${i.kind === "subject" ? "s" : i.kind === "pack" ? "k" : i.kind === "combo" ? "c" : "p"}:${i.id}`;
 
 /** Most items one cart may hold (a whole class is fewer than 15 bundles). */
 export const CART_LIMIT = 60;
@@ -13,7 +15,7 @@ export type CartLineStatus = "ok" | "owned" | "unavailable" | "covered";
 /** One priced line, as calculated by the server. */
 export type CartLine = {
   key: string;
-  kind: "paper" | "subject";
+  kind: "paper" | "subject" | "pack" | "combo";
   id: string;
   subjectId: string;
   classLevel: string;
@@ -27,6 +29,10 @@ export type CartLine = {
   finalPaise: number;
   status: CartLineStatus;
   note: string | null;
+  /** pack lines: the sets it contains */
+  setCount?: number;
+  /** complete-your-pack/bundle: how many of its sets (or subjects, for a combo) the buyer already owns */
+  ownedCount?: number;
 };
 
 export type CartQuote = {
@@ -48,7 +54,9 @@ export function cleanCart(raw: unknown): CartItem[] {
   for (const r of raw) {
     const kind = (r as { kind?: unknown } | null)?.kind;
     const id = (r as { id?: unknown } | null)?.id;
-    if ((kind !== "paper" && kind !== "subject") || typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) continue;
+    if (kind !== "paper" && kind !== "subject" && kind !== "pack" && kind !== "combo") continue;
+    if (typeof id !== "string") continue;
+    if (kind === "pack" ? !parsePackId(id) : kind === "combo" ? !isComboId(id) : !/^[A-Za-z0-9_-]{1,64}$/.test(id)) continue;
     const item: CartItem = { kind, id };
     const k = cartKey(item);
     if (seen.has(k)) continue;

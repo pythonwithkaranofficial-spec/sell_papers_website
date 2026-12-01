@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     admin.from("profiles").select("phone,full_name").eq("id", user.id).maybeSingle(),
   ]);
   if (priced instanceof Error) return NextResponse.json({ error: priced.message }, { status: 500 });
-  const { quote, couponId } = priced;
+  const { quote, couponId, expand } = priced;
 
   // Prices or ownership changed since the cart page loaded: send the fresh cart back instead of charging.
   if (quote.lines.some((l) => l.status !== "ok"))
@@ -45,25 +45,46 @@ export async function POST(req: Request) {
     );
 
   const checkoutId = crypto.randomUUID();
-  const rows = quote.lines.map((l) => ({
-    user_id: user.id,
-    item_type: l.kind,
-    paper_id: l.kind === "paper" ? l.id : null,
-    subject_id: l.kind === "subject" ? l.id : null,
-    amount_paise: l.finalPaise,
-    currency: "INR",
-    checkout_id: checkoutId,
-    razorpay_order_id: null,
-    coupon_id: l.discountPaise > 0 ? couponId : null,
-    coupon_code: l.discountPaise > 0 ? quote.coupon?.code ?? null : null,
-    discount_paise: l.discountPaise,
-    list_amount_paise: l.discountPaise > 0 ? l.pricePaise : null,
-  }));
-  const count = rows.length;
+  // Each line becomes one order row per thing it unlocks (a set, or a subject bundle). Packs and combos are split
+  // over their parts so the parts add up exactly to the line's totals; pack_id remembers where they came from.
+  const split = (total: number, n: number, i: number) => Math.floor(total / n) + (i < total % n ? 1 : 0);
+  type OrderInsert = {
+    user_id: string; currency: string; checkout_id: string; razorpay_order_id: null; coupon_id: string | null; coupon_code: string | null;
+    item_type: string; paper_id: string | null; subject_id: string | null; amount_paise: number; discount_paise: number;
+    list_amount_paise: number | null; pack_id?: string | null;
+  };
+  const rows = quote.lines.flatMap((l): OrderInsert[] => {
+    const ex = expand.get(l.key) ?? {};
+    const parts: { paper?: string; subject?: string }[] = [
+      ...(ex.papers ?? []).map((paper) => ({ paper })),
+      ...(ex.subjects ?? []).map((subject) => ({ subject })),
+    ];
+    return parts.map((part, i) => ({
+      user_id: user.id,
+      currency: "INR",
+      checkout_id: checkoutId,
+      razorpay_order_id: null,
+      coupon_id: l.discountPaise > 0 ? couponId : null,
+      coupon_code: l.discountPaise > 0 ? quote.coupon?.code ?? null : null,
+      item_type: part.paper ? "paper" : "subject",
+      paper_id: part.paper ?? null,
+      subject_id: part.subject ?? null,
+      amount_paise: split(l.finalPaise, parts.length, i),
+      discount_paise: split(l.discountPaise, parts.length, i),
+      list_amount_paise: l.discountPaise > 0 ? split(l.pricePaise, parts.length, i) : null,
+      pack_id: ex.group ?? null,
+    }));
+  });
+  if (rows.reduce((n, r) => n + r.amount_paise, 0) !== quote.totalPaise)
+    return NextResponse.json({ error: "Could not start checkout. Please try again." }, { status: 500 });
+  const count = quote.lines.length;
   const note = `${count} item${count === 1 ? "" : "s"}: ${quote.lines.map((l) => l.title).join(", ")}`.slice(0, 190);
 
   const [insertRes, cf] = await Promise.all([
-    admin.from("orders").insert(rows),
+    // pack_id needs migration 0009; without it the order is saved without the pack name (nothing else changes).
+    admin.from("orders").insert(rows).then(async (r) =>
+      r.error && /pack_id/.test(r.error.message) ? admin.from("orders").insert(rows.map((row) => { const r = { ...row }; delete r.pack_id; return r; })) : r,
+    ),
     createCashfreeOrder({
       orderId: checkoutId,
       amountPaise: quote.totalPaise,
